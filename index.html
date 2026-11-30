@@ -123,7 +123,7 @@ button.cta{border:0;cursor:pointer;font-family:inherit}button.cta:disabled{opaci
   <div class="notiz"><span class="ic">BOT</span><div><small id="notiz-zeit">Bot</small><p id="notiz">Stand wird geladen …</p></div></div>
   <div class="cards" id="cards"></div>
   <h2>Risiko des Bots</h2>
-  <div class="chips risiko" id="risiko"><button data-s="vorsichtig">Vorsichtig</button><button data-s="ausgewogen">Ausgewogen</button><button data-s="mutig">Mutig</button></div>
+  <div class="chips risiko" id="risiko"><button data-s="vorsichtig">Vorsichtig</button><button data-s="ausgewogen">Ausgewogen</button><button data-s="mutig">Mutig</button><button data-s="extrem">Extrem</button></div>
   <p class="risiko-info" id="risiko-info"></p>
   <h2>Offene Positionen</h2>
   <div id="pos"></div>
@@ -362,7 +362,7 @@ function renderRisiko(){
   if (RWUNSCH && (RWUNSCH.stufe === aktiv || Date.now() - RWUNSCH.ts > 12 * 3600e3)){RWUNSCH = null; try {localStorage.removeItem(RKEY);} catch(e) {}}
   const zeig = RWUNSCH?.stufe || aktiv, G = S[zeig];
   $("risiko").querySelectorAll("button").forEach(b => {b.classList.toggle("on", b.dataset.s === zeig); b.classList.toggle("wartet", !!RWUNSCH && b.dataset.s === zeig);});
-  $("risiko-info").innerHTML = (G ? `Hebel bis ${G.hebel_max}x, Stop-Loss bis ${zahl(G.sl_max)} %, ${eur(G.einsatz)} Einsatz, höchstens ${G.max_positionen} Positionen.` : "")
+  $("risiko-info").innerHTML = (G ? `${G.pflicht ? "Handelt in jedem Lauf, auch bei schwachen Nachrichten. " : ""}Hebel ${G.hebel_min > 1 ? G.hebel_min + " bis " : "bis "}${G.hebel_max}x, Stop-Loss bis ${zahl(G.sl_max)} %, ${eur(G.einsatz)} Einsatz, höchstens ${G.max_positionen} Positionen.` : "")
     + (RWUNSCH ? "<small>Gespeichert. Der Bot übernimmt die Stufe bei seinem nächsten Lauf, offene Positionen laufen mit ihren Werten weiter.</small>" : "<small>Gilt für neue Trades. Die KI entscheidet innerhalb dieser Grenzen.</small>");
 }
 $("risiko").onclick = async e => {
