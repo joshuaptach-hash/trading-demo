@@ -3,8 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Trading-Demo">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Trading-Demo live</title>
+<script>
+// Plattform erkennen, damit sich die Seite anpasst: iPhone/iPad, als Home-Bildschirm-App, in der Mac-App, Mac im Browser
+(function(){
+  var h = document.documentElement, ua = navigator.userAgent;
+  var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var allein = navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+  if (ios) h.classList.add("ios");
+  if (allein) h.classList.add("standalone");
+  if (window.inTradingDemoApp) h.classList.add("mac-app");
+  else if (!ios && /Macintosh/.test(ua)) h.classList.add("mac");
+  if (!ios && matchMedia("(hover: hover) and (pointer: fine)").matches) h.classList.add("maus");
+})();
+</script>
 <style>
 :root{
   --bg:#000;--s1:#121214;--s2:#1d1d20;--line:#242427;--ink:#fff;--ink2:#c8c8cc;--mute:#8a8a90;
@@ -109,12 +131,61 @@ button.cta{border:0;cursor:pointer;font-family:inherit}button.cta:disabled{opaci
 .regeln p{margin:10px 0;font-size:14px;color:var(--ink2)}.regeln p+p{border-top:1px solid var(--line);padding-top:10px}
 .foot{color:var(--mute);font-size:12px;text-align:center;margin-top:34px;line-height:1.55}
 @media (max-width:380px){.spark{display:none}.big{font-size:32px}}
+/* Kopfzeile auf schmalen Bildschirmen einzeilig halten */
+.top b{white-space:nowrap}
+.top>div{min-width:0}
+.status{min-width:0;white-space:nowrap}.status span{overflow:hidden;text-overflow:ellipsis}
+@media (max-width:420px){.status{font-size:11px;padding:5px 9px}}
+/* iPhone/iPad: kein grauer Tipp-Blitz, kein Gummiband am Rand, Text nicht versehentlich markieren */
+html.ios{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+html.ios body{overscroll-behavior-y:none}
+html.ios button,html.ios .row,html.ios .chips{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html.ios .row:active{opacity:.6}
+html.ios .rng button,html.ios .chips button{min-height:36px}
+/* Als Home-Bildschirm-App: Platz für Statusleiste und Home-Balken */
+html.standalone .app{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
+/* Mac-App: Platz unter der durchsichtigen Titelleiste mit den Ampel-Knöpfen */
+html.mac-app .app{padding-top:0}
+html.mac-app .ueber .kopf{padding-top:40px}
+html.mac-app .top{position:sticky;top:0;z-index:5;background:var(--bg);margin:0 -4px;padding:32px 4px 6px}
+/* Mac mit Maus: Hover-Rückmeldung */
+html.maus .row[data-open]{border-radius:12px;transition:background .12s}
+html.maus .row[data-open]:hover{background:var(--s1);margin:0 -10px;padding-left:10px;padding-right:10px}
+html.maus .rng button:hover,html.maus .chips button:not(.on):hover{color:var(--ink)}
+/* Breite Fenster und Vollbild: mehrere Spalten statt einer schmalen Spalte in der Mitte */
+@media (min-width:760px){
+  .app{max-width:1120px;padding-left:max(32px,env(safe-area-inset-left));padding-right:max(32px,env(safe-area-inset-right))}
+  .spalten{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:40px;align-items:start}
+  .sp-depot{grid-column:1;grid-row:1}.sp-news{grid-column:1;grid-row:2}.sp-markt{grid-column:2;grid-row:1 / span 2}
+  .sp-markt>h2:first-child{margin-top:18px}
+  .chart{margin-left:0;margin-right:0}
+  .such-feld{max-width:520px}
+  .foot{max-width:640px;margin-left:auto;margin-right:auto}
+  .blatt .in{max-width:620px}
+}
+@media (min-width:1180px){
+  .app{max-width:1640px}
+  .spalten{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);column-gap:44px}
+  .sp-depot{grid-column:1;grid-row:1}.sp-markt{grid-column:2;grid-row:1}.sp-news{grid-column:3;grid-row:1}
+  .sp-news>h2:first-child{margin-top:18px}
+  .chart{height:230px}
+}
+/* Mac-App im Vollbild: keine Titelleiste, also kein Abstand dafür */
+html.mac-app.vollbild .top{padding-top:12px}
+html.mac-app.vollbild .ueber .kopf{padding-top:14px}
+/* Hinweis „Zum Home-Bildschirm“ (nur iPhone im Browser) */
+.install{display:none;gap:12px;align-items:center;background:var(--s1);border-radius:16px;padding:12px 14px;margin:12px 0;font-size:14px;color:var(--ink2)}
+.install.on{display:flex}.install b{color:var(--ink)}.install button{margin-left:auto;color:var(--mute);font-size:20px;line-height:1;padding:4px 6px}
+.install svg{flex:none}
 </style>
 </head>
 <body>
 <div class="app">
   <div class="top"><b>Trading-Demo</b><div style="display:flex;gap:8px;align-items:center"><span class="status" id="status"><i></i><span>lädt …</span></span><button class="such-btn" id="such-auf" aria-label="Suchen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button></div></div>
   <button class="such-feld" id="such-auf2"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Aktien, ETFs und Krypto suchen</button>
+  <div class="install" id="install"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>Als App installieren: unten auf <b>Teilen</b> tippen, dann <b>Zum Home-Bildschirm</b>.</span><button id="install-zu" aria-label="Hinweis schließen">×</button></div>
+  <div class="spalten">
+  <section class="sp sp-depot">
   <div class="lbl">Demo-Depot · Spielgeld</div>
   <div class="big" id="wert">–</div>
   <div class="chg" id="chg"></div>
@@ -125,11 +196,15 @@ button.cta{border:0;cursor:pointer;font-family:inherit}button.cta:disabled{opaci
   <h2>Risiko des Bots</h2>
   <div class="chips risiko" id="risiko"><button data-s="vorsichtig">Vorsichtig</button><button data-s="ausgewogen">Ausgewogen</button><button data-s="mutig">Mutig</button><button data-s="extrem">Extrem</button></div>
   <p class="risiko-info" id="risiko-info"></p>
+  </section>
+  <section class="sp sp-markt">
   <h2>Offene Positionen</h2>
   <div id="pos"></div>
   <div class="chips" id="tabs"><button data-k="meine">★ Meine</button><button data-k="krypto" class="on">Krypto</button><button data-k="aktie">Aktien</button><button data-k="etf">ETFs</button></div>
   <div class="markt-info" id="markt-info"></div>
   <div id="kurse"></div>
+  </section>
+  <section class="sp sp-news">
   <h2>Nachrichten<small id="news-stand"></small></h2>
   <div class="stimmung" id="stimmung"></div>
   <div id="news-signale"></div>
@@ -138,6 +213,8 @@ button.cta{border:0;cursor:pointer;font-family:inherit}button.cta:disabled{opaci
   <div id="trades"></div>
   <h2>So handelt der Bot</h2>
   <div class="regeln" id="regeln"></div>
+  </section>
+  </div>
   <p class="foot">Nur Spielgeld, kein echter Handel und keine Anlageempfehlung.<br>Der Bot läuft etwa alle 5 Minuten auf GitHub. Krypto-Kurse sind live (Coinbase), Aktien und ETFs kommen von Xetra über Yahoo und werden mit jedem Lauf des Bots aktualisiert, teils verzögert.</p>
 </div>
 <div class="ueber" id="ueber">
@@ -355,6 +432,12 @@ document.addEventListener("click", e => {
   if (w){const s = w.dataset.wahl; WAHL[s] = (KRYPTO_UNI || []).concat(UNI || []).find(x => x[0] === s); blatt(s);}
   else if (o && !e.target.closest(".blatt")) blatt(o.dataset.open);
 });
+(() => {  // iPhone im Browser: einmal zeigen, wie man die Seite als App auf den Home-Bildschirm legt
+  const h = document.documentElement, k = "trading-demo-install-zu";
+  let zu = false; try {zu = localStorage.getItem(k) === "1";} catch(e) {}
+  if (h.classList.contains("ios") && !h.classList.contains("standalone") && !zu) $("install").classList.add("on");
+  $("install-zu").onclick = () => {$("install").classList.remove("on"); try {localStorage.setItem(k, "1");} catch(e) {}};
+})();
 const RKEY = "trading-demo-risiko";
 let RWUNSCH = (() => {try {return JSON.parse(localStorage.getItem(RKEY)) || null;} catch(e) {return null;}})();
 function renderRisiko(){
