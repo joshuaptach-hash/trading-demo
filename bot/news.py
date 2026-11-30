@@ -133,6 +133,12 @@ STUFEN = {
               "halte_min": 10, "halte_max": 1440, "einsatz": 200.0, "max_positionen": 6,
               "text": "Du darfst auch auf mittelstarke Nachrichten setzen und hohe Hebel nutzen, wenn du überzeugt bist. "
                       "Größere Schwankungen und Verluste sind in Ordnung, gesucht sind große Chancen."},
+    "extrem": {"name": "Extrem", "hebel_min": 20, "hebel_max": 100, "sl_min": 0.1, "sl_max": 5.0, "tp_min": 0.2, "tp_max": 50.0,
+               "halte_min": 10, "halte_max": 720, "einsatz": 100.0, "max_positionen": 8, "ki_abstand_min": 0, "pflicht": True,
+               "text": "Extrem-Modus: Du handelst in jedem Lauf. Solange Plätze frei und Geld da ist, eröffnest du mindestens eine neue "
+                       "Position, auch bei schwachen oder nur leicht positiven oder negativen Nachrichten. Jede erkennbare Tendenz reicht, "
+                       "notfalls entscheidet die Kursbewegung der letzten Stunde über die Richtung. Nutze hohe Hebel ab 20x. "
+                       "Verluste und Liquidationen sind Teil des Spiels."},
 }
 STANDARD_STUFE = "ausgewogen"
 
@@ -153,8 +159,9 @@ def ki_bewerten(meldungen, werte, lage="", G=None):
         "Du bist der Händler eines Demo-Trading-Bots, der nur mit Spielgeld handelt (kein echtes Geld). Du entscheidest "
         "komplett selbst, allein auf Grundlage der Nachrichten und der aktuellen Lage: welche Werte du kaufst (long) oder "
         "leerverkaufst (short), mit welchem Hebel, wo Stop-Loss und Take-Profit liegen, wie lange du höchstens hältst und "
-        "welche offenen Positionen du jetzt schließt. Nichts zu tun ist ausdrücklich erlaubt, wenn die Nachrichten keinen "
-        "klaren Anlass geben.\n\n"
+        "welche offenen Positionen du jetzt schließt. "
+        + ("" if G.get("pflicht") else "Nichts zu tun ist ausdrücklich erlaubt, wenn die Nachrichten keinen klaren Anlass geben.")
+        + "\n\n"
         f"Risikostufe, die der Nutzer gewählt hat: {G['name']}. {G['text']}\n\n"
         f"Lage:\n{lage}\n\n"
         f"Schlagzeilen (Nummer, Quelle, Bezug):\n{liste}\n\n"
@@ -229,9 +236,10 @@ def aktualisieren(st, werte, jetzt, lage="", positionen_offen=False, G=None):
     neue = [m for m in meldungen if m["id"] not in bekannt]
     news = {**alt, "meldungen": meldungen[:40], "stand": jetzt}
     ki_zuletzt_ok = alt.get("quelle", "").startswith("KI")
-    faellig = jetzt - alt.get("bewertet", 0) >= KI_ABSTAND_MIN * 60000 or not ki_zuletzt_ok
+    abstand = (G or {}).get("ki_abstand_min", KI_ABSTAND_MIN)
+    faellig = jetzt - alt.get("bewertet", 0) >= abstand * 60000 or not ki_zuletzt_ok
     entscheidung = None
-    if (neue or positionen_offen or not ki_zuletzt_ok) and faellig:
+    if (neue or positionen_offen or not ki_zuletzt_ok or (G or {}).get("pflicht")) and faellig:
         erg = ki_bewerten(meldungen[:60], werte, lage, G)
         if erg:
             entscheidung = {"schliessen": erg.get("schliessen", []), "eroeffnen": erg.get("eroeffnen", [])}
