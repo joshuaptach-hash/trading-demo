@@ -67,6 +67,8 @@ h2 small{color:var(--mute);font-size:13px;font-weight:500;margin-left:6px}
 .chips{display:flex;gap:8px;margin:28px 0 4px;overflow-x:auto}
 .chips button{flex:none;padding:8px 16px;border-radius:99px;background:var(--s1);font-size:15px;font-weight:700;color:var(--ink2)}
 .chips button.on{background:var(--ink);color:var(--bg)}
+.risiko{margin-top:8px}.risiko button{cursor:pointer;border:0;font-family:inherit}.risiko button.wartet{outline:2px dashed var(--mute);outline-offset:2px}
+.risiko-info{color:var(--ink2);font-size:14px;margin:8px 0 0}.risiko-info small{display:block;color:var(--mute);font-size:12px;margin-top:4px}
 .markt-info{color:var(--mute);font-size:13px;margin:8px 0 2px;display:flex;align-items:center;gap:7px}
 .markt-info i{width:7px;height:7px;border-radius:50%;background:var(--mute)}.markt-info i.auf{background:var(--up)}
 .such-btn{width:34px;height:34px;border-radius:50%;background:var(--s1);display:grid;place-items:center;color:var(--ink)}
@@ -120,6 +122,9 @@ button.cta{border:0;cursor:pointer;font-family:inherit}button.cta:disabled{opaci
   <div class="rng" id="rng"><button data-r="360">6 Std</button><button data-r="1440" class="on">1 Tag</button><button data-r="10080">1 Woche</button><button data-r="0">Alles</button></div>
   <div class="notiz"><span class="ic">BOT</span><div><small id="notiz-zeit">Bot</small><p id="notiz">Stand wird geladen …</p></div></div>
   <div class="cards" id="cards"></div>
+  <h2>Risiko des Bots</h2>
+  <div class="chips risiko" id="risiko"><button data-s="vorsichtig">Vorsichtig</button><button data-s="ausgewogen">Ausgewogen</button><button data-s="mutig">Mutig</button></div>
+  <p class="risiko-info" id="risiko-info"></p>
   <h2>Offene Positionen</h2>
   <div id="pos"></div>
   <div class="chips" id="tabs"><button data-k="meine">★ Meine</button><button data-k="krypto" class="on">Krypto</button><button data-k="aktie">Aktien</button><button data-k="etf">ETFs</button></div>
@@ -265,10 +270,11 @@ function render(){
     <div class="right">${auf ? `<b>${eur(t.einsatz)}</b><small style="color:var(--mute)">Einsatz</small>` : `<b class="${ud(t.ergebnis)}">${t.ergebnis >= 0 ? "+" : "−"}${eur(Math.abs(t.ergebnis))}</b><small style="color:var(--mute)">Ergebnis</small>`}</div></div>`;}).join("") || `<div class="empty">Noch keine Trades.</div>`;
   const K = R.klassen || {};
   renderNews();
-  $("regeln").innerHTML = `<p>Startkapital ${eur(R.startkapital)} Spielgeld. Pro Trade ${eur(R.einsatz)} Einsatz mit Hebel, höchstens ${R.max_positionen} Positionen gleichzeitig, ${eur(R.gebuehr)} Gebühr pro Order.</p>
-  <p><b>Nachrichten:</b> Der Bot liest Welt-, Wirtschafts- und Kryptonews (BBC, Tagesschau, CNBC, CoinDesk) und Meldungen zu jedem Wert (Yahoo Finance). Eine KI bewertet, welche Werte davon betroffen sind. Ist eine Meldung klar positiv oder negativ (ab ±0,5 bei mindestens 60 % Sicherheit), eröffnet der Bot sofort Long oder Short. Gegen eine klare Nachrichtenlage handelt er nicht, und bei stark gegenläufigen News schließt er offene Positionen.</p>
-  <p><b>Kurs-Regel:</b> Long, wenn ein Wert im Tagestrend steigt und in der letzten Stunde nachgegeben hat, also ein Rücksetzer im Aufwärtstrend. <b>Short</b> im umgekehrten Fall.</p>`
-  + Object.values(K).map(k => `<p><b>${esc(k.name)}:</b> Hebel ${k.hebel}x, Trend ab ${zahl(k.trend)} %, Rücksetzer ab ${zahl(k.dip)} %. Stop-Loss ${zahl(k.stop_loss)} % (−${zahl(k.stop_loss * k.hebel)} % auf den Einsatz), Take-Profit ${zahl(k.take_profit)} % (+${zahl(k.take_profit * k.hebel)} %), spätestens nach ${k.haltedauer_min} Minuten schließen${k.name === "Krypto" ? "" : ", nur zu Börsenzeiten und vor Börsenschluss"}.</p>`).join("");
+  const G = R.grenzen || {};
+  renderRisiko();
+  $("regeln").innerHTML = `<p>Startkapital ${eur(R.startkapital)} Spielgeld, ${eur(R.gebuehr)} Gebühr pro Order. Risikostufe <b>${esc(G.name || "Ausgewogen")}</b>: ${eur(R.einsatz)} Einsatz pro Trade, höchstens ${R.max_positionen} Positionen gleichzeitig.</p>
+  <p><b>Die KI entscheidet:</b> Der Bot liest Welt-, Wirtschafts- und Kryptonews (BBC, Tagesschau, CNBC, CoinDesk) und Meldungen zu jedem Wert (Yahoo Finance). Eine KI (Claude) sieht dazu Kurse, Bargeld und offene Positionen und entscheidet selbst, ob sie kauft (Long) oder auf fallende Kurse setzt (Short), mit welchem Hebel, wo Stop-Loss und Take-Profit liegen, wie lange sie höchstens hält und wann sie wieder verkauft. Nichts zu tun ist erlaubt.</p>
+  <p><b>Leitplanken der Stufe:</b> Hebel ${G.hebel_min ?? 1} bis ${G.hebel_max ?? "–"}x, Stop-Loss bis ${zahl(G.sl_max ?? 0)} %, Take-Profit bis ${zahl(G.tp_max ?? 0)} %, Haltedauer ${G.halte_min ?? "–"} Minuten bis ${Math.round((G.halte_max ?? 0) / 60)} Stunden. Stop-Loss, Take-Profit und Liquidation prüft der Bot selbst Minute für Minute. Aktien und ETFs nur zu Börsenzeiten, vor Börsenschluss wird geschlossen. Ohne KI eröffnet der Bot nichts Neues.</p>`;
 }
 async function meineLaden(){
   try {const r = await fetch(MEINE_URL + "?t=" + Date.now(), {cache: "no-store"}); if (r.ok) MEINE_REPO = await r.json();} catch(e) {}
@@ -315,7 +321,7 @@ function blatt(s){
   <div class="big" style="margin-top:14px">${p ? kEur(p) : "–"}</div>
   <div class="chg">${m?.tag != null ? `<span class="${ud(m.tag)}">${pf(m.tag)} ${pct(m.tag)}</span><small>${typ === "krypto" ? "24 Std" : "heute"}</small>` : `<small>${typ === "krypto" ? "Live-Kurs von Coinbase" : "Kurs erscheint, sobald der Bot den Wert beobachtet"}</small>`}</div>
   ${pos ? `<div class="klein">Der Bot hat hier gerade eine offene Position: ${pos.short ? "Short" : "Long"} ${pos.hebel}x, Einsatz ${eur(pos.einsatz)}.</div>` : ""}
-  <div class="fakten"><div><span>Kürzel</span><b>${esc(sym)}</b></div><div><span>Handelsplatz</span><b>${esc(boerse)}</b></div>${isin ? `<div><span>ISIN</span><b>${esc(isin)}</b></div>` : ""}<div><span>Bot-Regel</span><b>${K ? `${K.hebel}x, SL ${zahl(K.stop_loss)} %, TP ${zahl(K.take_profit)} %` : "–"}</b></div></div>
+  <div class="fakten"><div><span>Kürzel</span><b>${esc(sym)}</b></div><div><span>Handelsplatz</span><b>${esc(boerse)}</b></div>${isin ? `<div><span>ISIN</span><b>${esc(isin)}</b></div>` : ""}<div><span>Bot-Regel</span><b>KI entscheidet${ST?.regeln?.grenzen ? `, Hebel bis ${ST.regeln.grenzen.hebel_max}x` : ""}</b></div></div>
   <button class="cta ${mein ? "weg" : ""}" id="merk-btn">${mein ? "Aus der Bot-Liste entfernen" : "★ Für den Bot speichern"}</button>
   <p class="klein" id="merk-info">${wartet ? `${wartet.aktion === "hinzufuegen" ? "Gespeichert" : "Entfernt"}. Der Bot übernimmt das bei seinem nächsten Lauf, meist innerhalb von 5 Minuten.`
     : mein ? "Offene Positionen schließt der Bot weiter nach seinen Regeln."
@@ -349,15 +355,37 @@ document.addEventListener("click", e => {
   if (w){const s = w.dataset.wahl; WAHL[s] = (KRYPTO_UNI || []).concat(UNI || []).find(x => x[0] === s); blatt(s);}
   else if (o && !e.target.closest(".blatt")) blatt(o.dataset.open);
 });
+const RKEY = "trading-demo-risiko";
+let RWUNSCH = (() => {try {return JSON.parse(localStorage.getItem(RKEY)) || null;} catch(e) {return null;}})();
+function renderRisiko(){
+  const R = ST?.regeln || {}, aktiv = R.stufe || "ausgewogen", S = R.stufen || {};
+  if (RWUNSCH && (RWUNSCH.stufe === aktiv || Date.now() - RWUNSCH.ts > 12 * 3600e3)){RWUNSCH = null; try {localStorage.removeItem(RKEY);} catch(e) {}}
+  const zeig = RWUNSCH?.stufe || aktiv, G = S[zeig];
+  $("risiko").querySelectorAll("button").forEach(b => {b.classList.toggle("on", b.dataset.s === zeig); b.classList.toggle("wartet", !!RWUNSCH && b.dataset.s === zeig);});
+  $("risiko-info").innerHTML = (G ? `Hebel bis ${G.hebel_max}x, Stop-Loss bis ${zahl(G.sl_max)} %, ${eur(G.einsatz)} Einsatz, höchstens ${G.max_positionen} Positionen.` : "")
+    + (RWUNSCH ? "<small>Gespeichert. Der Bot übernimmt die Stufe bei seinem nächsten Lauf, offene Positionen laufen mit ihren Werten weiter.</small>" : "<small>Gilt für neue Trades. Die KI entscheidet innerhalb dieser Grenzen.</small>");
+}
+$("risiko").onclick = async e => {
+  const b = e.target.closest("[data-s]"); if (!b) return;
+  const stufe = b.dataset.s;
+  if (stufe === (RWUNSCH?.stufe || ST?.regeln?.stufe || "ausgewogen")) return;
+  $("risiko-info").innerHTML = "Wird gespeichert …";
+  try {
+    const r = await fetch(`https://ntfy.sh/${KANAL}`, {method: "POST", body: JSON.stringify({aktion: "risiko", stufe})});
+    if (!r.ok) throw new Error(r.status);
+    RWUNSCH = {stufe, ts: Date.now()}; try {localStorage.setItem(RKEY, JSON.stringify(RWUNSCH));} catch(e) {}
+    renderRisiko();
+  } catch(e) {$("risiko-info").textContent = "Speichern hat nicht geklappt. Bitte Internetverbindung prüfen und nochmal tippen.";}
+};
 let newsAlle = false;
 function renderNews(){
   const N = ST?.news;
   if (!N){$("stimmung").innerHTML = '<p class="empty">Der Bot liest ab seinem nächsten Lauf Nachrichten.</p>'; return;}
   $("news-stand").textContent = N.bewertet ? `bewertet ${tagUhr(N.bewertet)} · ${N.quelle || ""}` : "";
   const sm = +N.stimmung || 0, farbe = sm > 0.15 ? "var(--up)" : sm < -0.15 ? "var(--down)" : "var(--mute)";
-  $("stimmung").innerHTML = `<span class="ring" style="border:3px solid ${farbe};color:${farbe}">${sm > 0 ? "+" : ""}${zahl(sm)}</span><div><b>Marktstimmung ${sm > 0.15 ? "positiv" : sm < -0.15 ? "negativ" : "neutral"}</b><p>${esc(N.stimmung_grund || "Noch keine Einschätzung.")}</p></div>`;
+  $("stimmung").innerHTML = `<span class="ring" style="border:3px solid ${farbe};color:${farbe}">${sm > 0 ? "+" : ""}${zahl(sm)}</span><div><b>Marktstimmung ${sm > 0.15 ? "positiv" : sm < -0.15 ? "negativ" : "neutral"}</b><p>${esc(N.stimmung_grund || "Noch keine Einschätzung.")}</p>${N.plan ? `<p style="margin-top:6px"><b style="display:inline">Plan der KI:</b> ${esc(N.plan)}</p>` : ""}</div>`;
   const sig = Object.entries(N.signale || {}).sort((a, b) => Math.abs(b[1].score) - Math.abs(a[1].score));
-  $("news-signale").innerHTML = sig.length ? sig.map(([s, v]) => {const c = v.score >= 0.15 ? "p" : v.score <= -0.15 ? "n" : "o", handelt = Math.abs(v.score) >= 0.5 && v.sicherheit >= 0.6;
+  $("news-signale").innerHTML = sig.length ? sig.map(([s, v]) => {const c = v.score >= 0.15 ? "p" : v.score <= -0.15 ? "n" : "o", handelt = false;
     return `<div class="row" data-open="${esc(s)}">${ava(s)}<div class="mid"><b>${esc(nm(s))}</b><small style="white-space:normal">${esc(v.grund)}</small>${handelt ? '<small style="color:var(--ink2);font-weight:600">Stark genug für einen News-Trade</small>' : ""}</div><div class="right"><span class="sig ${c}">${v.score > 0 ? "+" : ""}${zahl(v.score)}</span><small style="color:var(--mute);font-weight:500">${Math.round(v.sicherheit * 100)} % sicher</small></div></div>`;}).join("")
     : '<p class="empty">Gerade keine Meldung, die einen der beobachteten Werte klar bewegt.</p>';
   const ml = N.meldungen || [], zeig = newsAlle ? ml : ml.slice(0, 6);
