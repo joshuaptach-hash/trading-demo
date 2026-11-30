@@ -27,13 +27,14 @@ jobs:
         id: wunsch
         run: python werkzeuge/wuensche.py
 
-      - name: Meine Werte in GitHub speichern
+      - name: Meine Werte und Risikostufe in GitHub speichern
         if: steps.wunsch.outputs.geaendert == '1'
         run: |
           git config user.name "trading-demo-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add meine_werte.json
-          git commit -q -m "Meine Werte aus der App übernommen"
+          [ -f einstellungen.json ] && git add einstellungen.json
+          git commit -q -m "Wünsche aus der App übernommen"
           git pull -q --rebase origin main
           git push -q
 
@@ -52,7 +53,7 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           KI_MODELL: ${{ vars.KI_MODELL }}
-        run: python bot/bot.py state.json meine_werte.json
+        run: python bot/bot.py state.json meine_werte.json einstellungen.json
 
       - name: Stand speichern (Branch daten)
         run: |
