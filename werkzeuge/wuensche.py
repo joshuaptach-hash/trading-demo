@@ -9,7 +9,7 @@ Jede Nachricht wird streng geprüft: Aktien und ETFs müssen in universum.json s
 Krypto muss bei Coinbase in Euro handelbar sein. Höchstens 40 Werte.
 
   python werkzeuge/wuensche.py
-Außerdem die Risikostufe des Bots ({"aktion": "risiko", "stufe": "vorsichtig"|"ausgewogen"|"mutig"}),
+Außerdem die Risikostufe des Bots ({"aktion": "risiko", "stufe": "vorsichtig"|"ausgewogen"|"mutig"|"extrem"}),
 gespeichert in einstellungen.json. Die letzte Nachricht gewinnt.
 Schreibt meine_werte.json und einstellungen.json nur bei Änderungen und gibt dann 'geaendert=1' in GITHUB_OUTPUT aus.
 """
@@ -22,7 +22,7 @@ from pathlib import Path
 KANAL = "trading-demo-2851473014d96c49"
 DATEI = Path("meine_werte.json")
 EINSTELLUNGEN = Path("einstellungen.json")
-STUFEN = ("vorsichtig", "ausgewogen", "mutig")
+STUFEN = ("vorsichtig", "ausgewogen", "mutig", "extrem")
 UNIVERSUM = Path("universum.json")
 MAX = 40
 
