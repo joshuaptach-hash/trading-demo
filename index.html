@@ -63,6 +63,20 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .notiz .ic{flex:none;width:34px;height:34px;border-radius:50%;background:var(--s2);display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--ink2)}
 .notiz small{display:block;color:var(--mute);font-size:12px;font-weight:600;margin-bottom:2px}
 .notiz p{margin:0;font-size:15px}
+.notiz>div{flex:1;min-width:0}
+/* Ereignisse des letzten Laufs: eine Zeile je Ereignis statt Textwand */
+.ev{display:flex;gap:10px;padding:8px 0}.ev+.ev{border-top:1px solid var(--line)}
+.ev i{flex:none;width:8px;height:8px;border-radius:2px;margin-top:7px;background:var(--mute)}
+.ev.kauf i{background:#7cc4ff}.ev.tp i{background:var(--up)}.ev.sl i,.ev.liq i{background:var(--down)}.ev.verkauf i,.ev.schluss i{background:var(--ink2)}
+.ev b{display:block;font-size:15px}.ev span{display:block;color:var(--ink2);font-size:13px}
+.ev em{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-style:normal;color:var(--mute);font-size:13px;margin-top:2px;cursor:pointer}
+.ev em.auf{-webkit-line-clamp:unset}
+/* Marke neben dem Titel, gleiche Form wie das App-Symbol */
+.marke{display:inline-flex;align-items:center;gap:9px}.marke svg{flex:none;border-radius:7px}
+/* Pixel-Effekte bei Ereignissen (selbst gezeichnet, Canvas) */
+#fx{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:50;image-rendering:pixelated}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;z-index:51;background:var(--s2);color:var(--ink);border-radius:14px;padding:10px 16px;font-weight:600;font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.35);transition:opacity .25s,transform .25s;pointer-events:none;max-width:calc(100vw - 40px)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0}
 .card{background:var(--s1);border-radius:14px;padding:12px 14px;min-width:0}
 .card span{display:block;color:var(--mute);font-size:12px;font-weight:500}
@@ -181,7 +195,7 @@ html.mac-app.vollbild .ueber .kopf{padding-top:14px}
 </head>
 <body>
 <div class="app">
-  <div class="top"><b>Trading-Demo</b><div style="display:flex;gap:8px;align-items:center"><span class="status" id="status"><i></i><span>lädt …</span></span><button class="such-btn" id="such-auf" aria-label="Suchen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button></div></div>
+  <div class="top"><b class="marke"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" fill="#111"/><path d="M6 23 L11 19 L14 21 L18 15 L21 17 L26 9" fill="none" stroke="#33d17a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="26" cy="9" r="2" fill="#fff"/></svg>Trading-Demo</b><div style="display:flex;gap:8px;align-items:center"><span class="status" id="status"><i></i><span>lädt …</span></span><button class="such-btn" id="such-auf" aria-label="Suchen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button></div></div>
   <button class="such-feld" id="such-auf2"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Aktien, ETFs und Krypto suchen</button>
   <div class="install" id="install"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>Als App installieren: unten auf <b>Teilen</b> tippen, dann <b>Zum Home-Bildschirm</b>.</span><button id="install-zu" aria-label="Hinweis schließen">×</button></div>
   <div class="spalten">
@@ -191,7 +205,7 @@ html.mac-app.vollbild .ueber .kopf{padding-top:14px}
   <div class="chg" id="chg"></div>
   <div class="chart" id="chart"></div>
   <div class="rng" id="rng"><button data-r="360">6 Std</button><button data-r="1440" class="on">1 Tag</button><button data-r="10080">1 Woche</button><button data-r="0">Alles</button></div>
-  <div class="notiz"><span class="ic">BOT</span><div><small id="notiz-zeit">Bot</small><p id="notiz">Stand wird geladen …</p></div></div>
+  <div class="notiz"><span class="ic">BOT</span><div><small id="notiz-zeit">Bot</small><div id="notiz">Stand wird geladen …</div></div></div>
   <div class="cards" id="cards"></div>
   <h2>Risiko des Bots</h2>
   <div class="chips risiko" id="risiko"><button data-s="vorsichtig">Vorsichtig</button><button data-s="ausgewogen">Ausgewogen</button><button data-s="mutig">Mutig</button><button data-s="extrem">Extrem</button></div>
@@ -222,6 +236,7 @@ html.mac-app.vollbild .ueber .kopf{padding-top:14px}
   <div class="chips" id="such-chips"><button data-t="" class="on">Alle</button><button data-t="aktie">Aktien</button><button data-t="etf">ETFs</button><button data-t="krypto">Krypto</button></div>
   <div class="liste" id="such-liste"></div>
 </div>
+<canvas id="fx" aria-hidden="true"></canvas><div class="toast" id="toast" role="status"></div>
 <div class="dim" id="dim"></div>
 <div class="blatt" id="blatt"><div class="in" id="blatt-in"></div></div>
 <script>
@@ -332,7 +347,8 @@ function render(){
   $("chg").innerHTML = `<span class="${ud(g)}">${pf(g)} ${eur(Math.abs(g))} (${pct(g / ST.start * 100)})</span><small>seit Start am ${new Date(ST.beginn).toLocaleDateString("de-DE")}</small>`;
   const ab = rng ? Date.now() - rng * 60000 : 0;
   linie(ST.verlauf.filter(v => v[0] >= ab).map(v => v[1]).concat(pos.length ? [gesamt] : []), ST.start);
-  $("notiz").textContent = ST.notiz;
+  renderEreignisse();
+  fxPruefen();
   $("notiz-zeit").textContent = `Bot · ${tagUhr(ST.aktualisiert)} · Lauf ${ST.laeufe}`;
   const zu = ST.trades.filter(t => t.aktion === "Geschlossen"), gew = zu.filter(t => t.ergebnis > 0).length;
   const offen = pos.reduce((a, p) => a + p.wert - p.einsatz, 0);
@@ -438,6 +454,89 @@ document.addEventListener("click", e => {
   if (h.classList.contains("ios") && !h.classList.contains("standalone") && !zu) $("install").classList.add("on");
   $("install-zu").onclick = () => {$("install").classList.remove("on"); try {localStorage.setItem(k, "1");} catch(e) {}};
 })();
+// Ereignisse des letzten Bot-Laufs als aufgeräumte Zeilen (Fallback: alter Fließtext)
+function renderEreignisse(){
+  const E = ST.ereignisse;
+  if (!Array.isArray(E) || !E.length){$("notiz").innerHTML = `<p>${esc(ST.notiz || "")}</p>`; return;}
+  $("notiz").innerHTML = E.map(e => `<div class="ev ${esc(e.art || "info")}"><i></i><div style="min-width:0"><b>${esc(e.titel)}</b>${e.detail ? `<span>${esc(e.detail)}</span>` : ""}${e.grund ? `<em title="Antippen für ganzen Text">${esc(e.grund)}</em>` : ""}</div></div>`).join("");
+}
+$("notiz").onclick = e => {const m = e.target.closest("em"); if (m) m.classList.toggle("auf");};
+
+// ---- Pixel-Effekte: kleine prozedurale Pixel-Partikel auf einem Canvas (eigener Code) ----
+const FX = (() => {
+  const cv = $("fx"), cx = cv.getContext("2d"), PX = 4;   // ein "Pixel" = 4 CSS-Pixel
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let teile = [], blitze = [], laeuft = false, W = 0, H = 0;
+  const groesse = () => {W = Math.ceil(innerWidth / PX); H = Math.ceil(innerHeight / PX); cv.width = W; cv.height = H;};
+  addEventListener("resize", groesse); groesse();
+  const PAL = {
+    gold: ["#fff3b0", "#ffd84a", "#f2a81d", "#33d17a"],
+    feuer: ["#fff6c2", "#ffd34a", "#ff8a1f", "#ff4d2e", "#b3261e"],
+    rauch: ["#6b6b70", "#4a4a4f", "#2e2e33"],
+    rot: ["#ffb3b3", "#ff5c5c", "#c42b2b"],
+    blitz: ["#ffffff", "#dff3ff", "#7cc4ff"],
+  };
+  const zufall = (a, b) => a + Math.random() * (b - a), wahl = a => a[(Math.random() * a.length) | 0];
+  function teil(x, y, vx, vy, leben, farben, schwer = 0, gr = 1) { teile.push({x, y, vx, vy, t: 0, leben, farben, schwer, gr}); }
+  function start(){ if (!laeuft){laeuft = true; requestAnimationFrame(schritt);} }
+  let zuletzt = 0;
+  function schritt(ts){
+    const dt = Math.min(0.05, zuletzt ? (ts - zuletzt) / 1000 : 0.016); zuletzt = ts;
+    cx.clearRect(0, 0, W, H);
+    for (const b of blitze){ b.t += dt; const a = 1 - b.t / b.leben; if (a <= 0) continue;
+      cx.globalAlpha = Math.max(0, a); for (const [x, y] of b.pfad){ cx.fillStyle = Math.random() < .3 ? PAL.blitz[2] : PAL.blitz[0]; cx.fillRect(x, y, 1, 1); cx.fillStyle = PAL.blitz[2]; cx.globalAlpha = Math.max(0, a * .35); cx.fillRect(x - 1, y, 3, 1); cx.globalAlpha = Math.max(0, a); }
+      if (b.t < .08){ cx.globalAlpha = .12; cx.fillStyle = "#dff3ff"; cx.fillRect(0, 0, W, H); } }
+    blitze = blitze.filter(b => b.t < b.leben);
+    for (const p of teile){ p.t += dt; p.vy += p.schwer * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .985;
+      const k = p.t / p.leben; if (k >= 1) continue;
+      cx.globalAlpha = k > .7 ? (1 - k) / .3 : 1;
+      cx.fillStyle = p.farben[Math.min(p.farben.length - 1, (k * p.farben.length) | 0)];
+      cx.fillRect(Math.round(p.x), Math.round(p.y), p.gr, p.gr); }
+    cx.globalAlpha = 1;
+    teile = teile.filter(p => p.t < p.leben);
+    if (teile.length || blitze.length) requestAnimationFrame(schritt); else {laeuft = false; zuletzt = 0; cx.clearRect(0, 0, W, H);}
+  }
+  const mitte = el => { const r = (el || document.body).getBoundingClientRect(), y = r.top + Math.min(r.height, innerHeight) / 2;
+    return [(r.left + r.width / 2) / PX, Math.max(30, Math.min(innerHeight - 30, y)) / PX]; };
+  const EFFEKTE = {
+    // Münzregen nach oben bei Take-Profit
+    tp(x, y){ for (let i = 0; i < 70; i++){ const w = zufall(-Math.PI * .85, -Math.PI * .15), v = zufall(25, 75); teil(x, y, Math.cos(w) * v, Math.sin(w) * v, zufall(.9, 1.6), PAL.gold, 70, Math.random() < .25 ? 2 : 1); } },
+    // Explosion mit Rauch bei Liquidation
+    liq(x, y){ for (let i = 0; i < 120; i++){ const w = zufall(0, Math.PI * 2), v = zufall(10, 85); teil(x, y, Math.cos(w) * v, Math.sin(w) * v, zufall(.5, 1.2), PAL.feuer, 15, Math.random() < .3 ? 2 : 1); }
+      for (let i = 0; i < 40; i++) teil(x + zufall(-6, 6), y + zufall(-4, 4), zufall(-8, 8), zufall(-22, -6), zufall(1, 1.8), PAL.rauch, -4, 2); },
+    // kleiner roter Funkenstoß bei Stop-Loss
+    sl(x, y){ for (let i = 0; i < 45; i++){ const w = zufall(0, Math.PI * 2), v = zufall(10, 45); teil(x, y, Math.cos(w) * v, Math.sin(w) * v, zufall(.4, .9), PAL.rot, 40); } },
+    // Blitz von oben bei neuem KI-Trade
+    kauf(x, y){ const pfad = []; let px = x + zufall(-20, 20), py = 0;
+      while (py < y){ const ny = py + zufall(2, 5), nx = px + zufall(-3, 3); for (let s = 0; s <= 4; s++) pfad.push([Math.round(px + (nx - px) * s / 4), Math.round(py + (ny - py) * s / 4)]); px = nx; py = ny; }
+      blitze.push({pfad, t: 0, leben: .45});
+      for (let i = 0; i < 30; i++){ const w = zufall(0, Math.PI * 2), v = zufall(8, 40); teil(px, py, Math.cos(w) * v, Math.sin(w) * v, zufall(.3, .7), PAL.blitz, 30); } },
+  };
+  let tId;
+  function toast(text){ const t = $("toast"); t.textContent = text; t.classList.add("on"); clearTimeout(tId); tId = setTimeout(() => t.classList.remove("on"), 3200); }
+  function spielen(art, text, el){ if (text) toast(text); if (still || !EFFEKTE[art] || document.hidden) return; const [x, y] = mitte(el); EFFEKTE[art](x, y); start(); }
+  return {spielen};
+})();
+// Neue Trades seit dem letzten Besuch erkennen und je Art einen Effekt zeigen (beim ersten Besuch nichts)
+const FXKEY = "trading-demo-fx-bis";
+function fxPruefen(){
+  if (!ST?.trades?.length) return;
+  const letzt = Math.max(...ST.trades.map(t => t.ts));
+  let bis = null; try {bis = +localStorage.getItem(FXKEY) || null;} catch(e) {}
+  try {localStorage.setItem(FXKEY, String(letzt));} catch(e) {}
+  if (bis == null || letzt <= bis) return;
+  const neu = ST.trades.filter(t => t.ts > bis).slice(-3);
+  neu.forEach((t, i) => setTimeout(() => {
+    const g = String(t.grund || ""), n = nm(t.s), ziel = document.querySelector(".notiz");
+    if (t.aktion === "Eröffnet") FX.spielen("kauf", `⚡ ${t.short ? "Short" : "Long"} ${n} ${t.hebel}x eröffnet`, ziel);
+    else if (g.startsWith("liquidiert")) FX.spielen("liq", `💥 ${n} liquidiert`, ziel);
+    else if (g.startsWith("Take-Profit") || t.ergebnis > 0) FX.spielen("tp", `${n}: +${eur(Math.abs(t.ergebnis || 0))}`, ziel);
+    else FX.spielen("sl", `${n}: −${eur(Math.abs(t.ergebnis || 0))}`, ziel);
+  }, i * 1100));
+}
+// Zum Ausprobieren: Seite mit ?fx=demo öffnen
+if (new URLSearchParams(location.search).get("fx") === "demo")
+  ["kauf", "tp", "sl", "liq"].forEach((a, i) => setTimeout(() => FX.spielen(a, {kauf: "⚡ Long Bitcoin 20x eröffnet", tp: "Bitcoin: +12,40 €", sl: "Ethereum: −8,10 €", liq: "💥 Dogecoin liquidiert"}[a], document.querySelector(".notiz")), 400 + i * 1400));
 const RKEY = "trading-demo-risiko";
 let RWUNSCH = (() => {try {return JSON.parse(localStorage.getItem(RKEY)) || null;} catch(e) {return null;}})();
 function renderRisiko(){
