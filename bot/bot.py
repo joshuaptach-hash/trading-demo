@@ -1,5 +1,9 @@
-"""Demo-Trading-Bot: handelt Krypto, Aktien und ETFs mit Spielgeld nach festen Regeln.
-Kein Broker, kein echtes Geld.
+"""Demo-Trading-Bot: handelt Krypto, Aktien und ETFs mit Spielgeld. Kein Broker, kein echtes Geld.
+
+Was gekauft oder verkauft wird, entscheidet seit 30.11.2026 allein die KI anhand der Nachrichten
+(news.py): Wert, Long oder Short, Hebel, Stop-Loss, Take-Profit, Haltedauer und wann geschlossen wird.
+Der Bot setzt das nur um, innerhalb der Leitplanken der Risikostufe, die der Nutzer in der App wählt
+(news.STUFEN: Vorsichtig, Ausgewogen, Mutig; gespeichert in einstellungen.json). Ohne KI eröffnet er nichts Neues.
 
 Läuft per GitHub Actions etwa alle 5 Minuten:
   python bot/bot.py state.json
@@ -34,12 +38,21 @@ KLASSEN = {
     "etf": {"name": "ETFs", "hebel": 5, "trend": 0.4, "dip": 0.15, "stop_loss": 0.3, "take_profit": 0.6, "haltedauer_min": 180},
 }
 MEINE = set()  # Symbole aus meine_werte.json
-NEWS = {}      # Symbol -> {score, sicherheit, grund, ts} aus news.py
-NEWS_TRADE = 0.5      # ab diesem Betrag des News-Scores (und Sicherheit) wird direkt gehandelt
-NEWS_SICHER = 0.6
-NEWS_FILTER = 0.3     # Kurs-Regel nicht gegen klar gegenläufige News
-REGELN = {"startkapital": 1000.0, "einsatz": 150.0, "max_positionen": 4, "pause_nach_schliessen_min": 30,
-          "gebuehr": 1.0, "schluss_vor_boersenende_min": 10, "klassen": KLASSEN}
+REGELN = {"startkapital": 1000.0, "einsatz": 150.0, "max_positionen": 4, "gebuehr": 1.0,
+          "schluss_vor_boersenende_min": 10, "entscheidet": "KI", "stufe": newsmodul.STANDARD_STUFE,
+          "grenzen": newsmodul.STUFEN[newsmodul.STANDARD_STUFE], "stufen": newsmodul.STUFEN}
+
+
+def stufe_laden(pfad):
+    """Risikostufe aus einstellungen.json (von der App gesetzt), sonst Ausgewogen."""
+    try:
+        st = str(json.loads(Path(pfad).read_text()).get("stufe", ""))
+    except Exception:
+        st = ""
+    st = st if st in newsmodul.STUFEN else newsmodul.STANDARD_STUFE
+    G = newsmodul.STUFEN[st]
+    REGELN.update({"stufe": st, "grenzen": G, "einsatz": G["einsatz"], "max_positionen": G["max_positionen"]})
+    return G
 
 
 def holen(url):
@@ -187,16 +200,10 @@ def pruefen(st, m, jetzt):
                 fertig = True; break
         if fertig:
             continue
-        nw = NEWS.get(p["s"])
-        if nw and nw["ts"] > p["ts"] and nw["sicherheit"] >= NEWS_SICHER and (nw["score"] <= -NEWS_TRADE if not p["short"] else nw["score"] >= NEWS_TRADE) \
-                and (d["klasse"] == "krypto" or d["offen"]):
-            e = schliessen(st, p, d["preis"], f"Gegenläufige Nachricht: {nw['grund'][:80]}", jetzt)
-            meld.append(f"{name(p['s'])} wegen gegenläufiger Nachricht geschlossen: {eur(e)}.")
-            continue
-        k = KLASSEN[d["klasse"]]
-        if jetzt - p["ts"] > k["haltedauer_min"] * 60000:
+        halte = p.get("halte_min") or KLASSEN[d["klasse"]]["haltedauer_min"]
+        if jetzt - p["ts"] > halte * 60000:
             e = schliessen(st, p, d["preis"], "Haltedauer abgelaufen", jetzt)
-            meld.append(f"{name(p['s'])} nach {k['haltedauer_min']} Minuten geschlossen: {eur(e)}.")
+            meld.append(f"{name(p['s'])} nach {halte} Minuten geschlossen: {eur(e)}.")
         elif d["klasse"] != "krypto" and (not d["offen"] or jetzt // 1000 > d["schluss"] - REGELN["schluss_vor_boersenende_min"] * 60):
             e = schliessen(st, p, d["preis"], "vor Börsenschluss geschlossen", jetzt)
             meld.append(f"{name(p['s'])} vor Börsenschluss geschlossen: {eur(e)}.")
@@ -206,54 +213,93 @@ def pruefen(st, m, jetzt):
     return meld
 
 
-def eroeffnen(st, m, jetzt):
+def handelbar(d, jetzt):
+    """Krypto immer, Aktien und ETFs nur bei offener Börse und nicht in der letzten halben Stunde."""
+    return d["klasse"] == "krypto" or (d["offen"] and jetzt // 1000 <= d["schluss"] - 30 * 60)
+
+
+def lage_text(st, m, jetzt):
+    """Kurze Lagebeschreibung für die KI: Geld, freie Plätze, Kurse, offene Positionen."""
     R = REGELN
-    offen = {p["s"] for p in st["positionen"]}
-    if len(offen) >= R["max_positionen"]:
-        return f"{R['max_positionen']} Positionen sind offen, ich warte auf Stop-Loss, Take-Profit oder Ablauf."
+    frei = R["max_positionen"] - len(st["positionen"])
+    zeilen = [f"Bargeld {st['bargeld']:.2f} €, Einsatz je Trade {R['einsatz']:.0f} € plus {R['gebuehr']:.0f} € Gebühr je Order. "
+              f"Freie Plätze für neue Positionen: {max(0, frei)} von {R['max_positionen']}."]
     if st["bargeld"] < R["einsatz"] + R["gebuehr"]:
-        return "Zu wenig Spielgeld für eine neue Position."
-    kandidaten = []
+        zeilen.append("Zu wenig Bargeld für eine neue Position.")
+    zeilen.append("Werte (Symbol, Name, Art, Kurs, Änderung Tag bzw. 24 Std, Änderung letzte Stunde, handelbar):")
     for s, d in m.items():
-        k = KLASSEN[d["klasse"]]
-        if s in offen or jetzt - st["zuletzt_geschlossen"].get(s, 0) < R["pause_nach_schliessen_min"] * 60000:
+        zeilen.append(f"- {s} {name(s)} ({d['klasse']}): {d['preis']:.6g} €, {d['tag']:+.2f} %, 1 Std {d['h1']:+.2f} %, "
+                      f"{'handelbar' if handelbar(d, jetzt) else 'gerade nicht handelbar (Börse zu oder kurz vor Schluss)'}")
+    if st["positionen"]:
+        zeilen.append("Offene Positionen:")
+        for p in st["positionen"]:
+            d = m.get(p["s"])
+            preis = d["preis"] if d else p["kurs"]
+            g = wert(p, preis) - p["einsatz"]
+            zeilen.append(f"- {p['s']}: {'Short' if p['short'] else 'Long'} {p['hebel']}x seit {(jetzt - p['ts']) // 60000} Min, "
+                          f"Einstieg {p['kurs']:.6g} €, jetzt {preis:.6g} €, Ergebnis {g:+.2f} € ({g / p['einsatz'] * 100:+.1f} % auf den Einsatz), "
+                          f"Stop-Loss {p['sl']:.6g}, Take-Profit {p['tp']:.6g}, Liquidation {p['liq']:.6g}. Grund beim Kauf: {p.get('grund', '-')}")
+    else:
+        zeilen.append("Keine offenen Positionen.")
+    return "\n".join(zeilen)
+
+
+def zahl_in(v, lo, hi, standard):
+    try:
+        return max(lo, min(hi, float(v)))
+    except (TypeError, ValueError):
+        return standard
+
+
+def ki_handeln(st, m, jetzt, ent):
+    """Setzt die KI-Entscheidung um: erst schließen, dann eröffnen. Gibt Meldungen zurück."""
+    R, G = REGELN, REGELN["grenzen"]
+    if ent is None:
+        if st.get("news", {}).get("quelle", "").startswith("KI"):
+            return ["Keine neue KI-Entscheidung in diesem Lauf (die KI wird höchstens alle 15 Minuten gefragt)."]
+        return ["Die KI ist gerade nicht erreichbar. Ohne sie eröffne ich nichts Neues und überwache nur Stop-Loss, Take-Profit und Haltedauer."]
+    meld = []
+    for z in ent.get("schliessen", []):
+        sym = str(z.get("symbol", "")).upper()
+        p = next((x for x in st["positionen"] if x["s"].upper() == sym), None)
+        d = m.get(p["s"]) if p else None
+        if not p or not d or not (d["klasse"] == "krypto" or d["offen"]):
             continue
-        if d["klasse"] != "krypto" and (not d["offen"] or jetzt // 1000 > d["schluss"] - 30 * 60):
+        e = schliessen(st, p, d["preis"], f"KI: {str(z.get('grund', ''))[:120]}", jetzt)
+        meld.append(f"{name(p['s'])} auf KI-Entscheidung geschlossen: {eur(e)}. Grund: {str(z.get('grund', ''))[:120]}")
+    for o in ent.get("eroeffnen", []):
+        sym = str(o.get("symbol", "")).upper()
+        s = next((x for x in m if x.upper() == sym), None)
+        if not s or any(p["s"] == s for p in st["positionen"]):
             continue
-        nw = NEWS.get(s)
-        ns = nw["score"] if nw and nw["sicherheit"] >= NEWS_SICHER else 0.0
-        # 1. News-Trade: klare Nachricht schlägt alles (Priorität 10+)
-        if nw and nw["sicherheit"] >= NEWS_SICHER and abs(nw["score"]) >= NEWS_TRADE and jetzt - nw["ts"] < 60 * 60000:
-            kandidaten.append((10 + abs(nw["score"]) * nw["sicherheit"], s, nw["score"] < 0, "news"))
+        d = m[s]
+        if not handelbar(d, jetzt):
+            meld.append(f"{name(s)} wollte die KI handeln, die Börse ist aber zu.")
             continue
-        # 2. Kurs-Regel (Rücksetzer im Trend), aber nicht gegen die Nachrichtenlage
-        if d["tag"] > k["trend"] and d["h1"] < -k["dip"] and ns > -NEWS_FILTER:
-            kandidaten.append((abs(d["h1"]) / k["dip"] + d["tag"] / k["trend"] / 4, s, False, "kurs"))
-        elif d["tag"] < -k["trend"] and d["h1"] > k["dip"] and ns < NEWS_FILTER:
-            kandidaten.append((d["h1"] / k["dip"] + abs(d["tag"]) / k["trend"] / 4, s, True, "kurs"))
-    if not kandidaten:
-        offene_boerse = any(d["offen"] for d in m.values() if d["klasse"] != "krypto")
-        return ("Kein Wert erfüllt gerade die Regel. Ich warte auf einen Rücksetzer im Trend."
-                + ("" if offene_boerse else " Die Börse ist geschlossen, Aktien und ETFs handle ich erst wieder ab 9 Uhr."))
-    _, s, short, art = max(kandidaten)
-    d = m[s]
-    k = KLASSEN[d["klasse"]]
-    preis, h = d["preis"], k["hebel"]
-    p = {"s": s, "name": name(s), "klasse": d["klasse"], "meine": s in MEINE, "short": short, "hebel": h, "einsatz": R["einsatz"], "kurs": preis, "menge": R["einsatz"] * h / preis, "ts": jetzt,
-         "sl": preis * (1 + k["stop_loss"] / 100 if short else 1 - k["stop_loss"] / 100),
-         "tp": preis * (1 - k["take_profit"] / 100 if short else 1 + k["take_profit"] / 100)}
-    p["liq"] = liq_preis(p)
-    st["bargeld"] -= R["einsatz"] + R["gebuehr"]
-    st["positionen"].append(p)
-    zeitraum = "24 Std" if d["klasse"] == "krypto" else "heute"
-    grund = f"{zeitraum} {pct(d['tag'])}, letzte Stunde {pct(d['h1'])}"
-    if art == "news":
-        grund = f"Nachricht: {NEWS[s]['grund']}"
-    st["trades"].append({"ts": jetzt, "s": s, "aktion": "Eröffnet", "short": short, "hebel": h, "kurs": preis, "einsatz": R["einsatz"],
-                         "betrag": R["einsatz"], "gebuehr": R["gebuehr"], "grund": grund})
-    richtung = "Short (Wette auf fallende Kurse)" if short else "Long (Wette auf steigende Kurse)"
-    return (f"{richtung} {name(s)} {h}x eröffnet, {eur(R['einsatz'])} Einsatz zu {kurs(preis)}. Grund: {grund}. "
-            f"Stop-Loss {kurs(p['sl'])}, Take-Profit {kurs(p['tp'])}.")
+        if len(st["positionen"]) >= R["max_positionen"] or st["bargeld"] < R["einsatz"] + R["gebuehr"]:
+            meld.append("Weitere KI-Ideen übersprungen: keine freien Plätze oder zu wenig Spielgeld.")
+            break
+        short = o.get("richtung") == "short"
+        h = int(round(zahl_in(o.get("hebel"), G["hebel_min"], G["hebel_max"], 1)))
+        sl = zahl_in(o.get("stop_loss_pct"), G["sl_min"], G["sl_max"], 1.0)
+        tp = zahl_in(o.get("take_profit_pct"), G["tp_min"], G["tp_max"], 2.0)
+        halte = int(zahl_in(o.get("haltedauer_min"), G["halte_min"], G["halte_max"], 120))
+        grund = f"KI: {str(o.get('grund', ''))[:160]}"
+        preis = d["preis"]
+        p = {"s": s, "name": name(s), "klasse": d["klasse"], "meine": s in MEINE, "short": short, "hebel": h, "einsatz": R["einsatz"],
+             "kurs": preis, "menge": R["einsatz"] * h / preis, "ts": jetzt, "halte_min": halte, "grund": grund,
+             "sl": preis * (1 + sl / 100 if short else 1 - sl / 100), "tp": preis * (1 - tp / 100 if short else 1 + tp / 100)}
+        p["liq"] = liq_preis(p)
+        st["bargeld"] -= R["einsatz"] + R["gebuehr"]
+        st["positionen"].append(p)
+        st["trades"].append({"ts": jetzt, "s": s, "aktion": "Eröffnet", "short": short, "hebel": h, "kurs": preis, "einsatz": R["einsatz"],
+                             "betrag": R["einsatz"], "gebuehr": R["gebuehr"], "grund": grund})
+        richtung = "Short (Wette auf fallende Kurse)" if short else "Long (Wette auf steigende Kurse)"
+        meld.append(f"{richtung} {name(s)} {h}x eröffnet, {eur(R['einsatz'])} Einsatz zu {kurs(preis)}. {grund}. "
+                    f"Stop-Loss {kurs(p['sl'])}, Take-Profit {kurs(p['tp'])}, spätestens nach {halte} Minuten.")
+    if not meld:
+        meld.append("Die KI sieht gerade keinen Anlass zu handeln. " + st.get("news", {}).get("plan", ""))
+    return meld
 
 
 def main():
@@ -266,23 +312,25 @@ def main():
     if not isinstance(st.get("geprueft_bis"), dict):
         st["geprueft_bis"] = {}
     meine_werte_laden(sys.argv[2] if len(sys.argv) > 2 else "meine_werte.json")
+    G = stufe_laden(sys.argv[3] if len(sys.argv) > 3 else "einstellungen.json")
     for p in st["positionen"]:  # offene Positionen weiter verfolgen, auch wenn der Wert entfernt wurde
         if p["s"] not in WERTE:
             WERTE[p["s"]] = (p.get("name", p["s"]), p.get("klasse", "aktie"))
     m, fehler = marktdaten(jetzt)
+    meld = pruefen(st, m, jetzt)
+    ent = None
     try:
-        NEWS.update(newsmodul.aktualisieren(st, {s: WERTE[s] for s in m}, jetzt))
+        ent = newsmodul.aktualisieren(st, {s: WERTE[s] for s in m}, jetzt, lage_text(st, m, jetzt), bool(st["positionen"]), G)
     except Exception as e:
         fehler.append(f"News: {e}")
-    meld = pruefen(st, m, jetzt)
-    info = eroeffnen(st, m, jetzt)
+    meld += ki_handeln(st, m, jetzt, ent)
     gesamt = st["bargeld"] + sum(wert(p, m[p["s"]]["preis"]) if p["s"] in m else p["einsatz"] for p in st["positionen"])
     st["verlauf"].append([jetzt, round(gesamt, 2)])
     st["verlauf"] = st["verlauf"][-3000:]
     st["trades"] = st["trades"][-300:]
     st["laeufe"] = st.get("laeufe", 0) + 1
     st["aktualisiert"] = jetzt
-    st["notiz"] = " ".join(meld + [info])
+    st["notiz"] = " ".join(meld)
     st["regeln"] = REGELN
     st["werte"] = {s: {"name": n, "klasse": k, "meine": s in MEINE} for s, (n, k) in WERTE.items()}
     st["eurusd"] = FX.get("USD")

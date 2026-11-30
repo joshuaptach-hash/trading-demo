@@ -4,10 +4,12 @@ Quellen (kostenlos, ohne Konto):
   Welt und Wirtschaft: BBC World, BBC Business, Tagesschau, CNBC Top News
   Krypto: CoinDesk
   Je beobachtetem Wert: Yahoo Finance (Meldungen zum Kürzel)
-Bewertung: Claude (Anthropic-API, Schlüssel als GitHub-Secret ANTHROPIC_API_KEY, Modell über
-KI_MODELL einstellbar) liest alle neuen Schlagzeilen auf einmal und gibt je betroffenem Wert einen Wert von -1 (sehr negativ)
-bis +1 (sehr positiv), eine Sicherheit und einen kurzen Grund zurück. Ohne KI greift eine
-einfache Wortliste. Ergebnis landet in state["news"].
+Entscheidung: Claude (Anthropic-API, Schlüssel als GitHub-Secret ANTHROPIC_API_KEY, Modell über
+KI_MODELL einstellbar) liest die Schlagzeilen zusammen mit Kursen, Bargeld und offenen Positionen und
+entscheidet frei: welche Werte gekauft (Long) oder leerverkauft (Short) werden, mit welchem Hebel,
+Stop-Loss, Take-Profit und welcher Haltedauer, und welche offenen Positionen geschlossen werden.
+Dazu bewertet es je betroffenem Wert die Nachrichtenlage (-1 bis +1, Sicherheit, Grund).
+Ohne KI greift eine einfache Wortliste, die nur anzeigt und nie handelt. Ergebnis in state["news"].
 """
 import email.utils
 import json
@@ -91,14 +93,52 @@ SCHEMA = {
             "required": ["symbol", "score", "sicherheit", "grund", "meldungen"],
             "additionalProperties": False,
         }},
+        "plan": {"type": "string"},
+        "schliessen": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"symbol": {"type": "string"}, "grund": {"type": "string"}},
+            "required": ["symbol", "grund"],
+            "additionalProperties": False,
+        }},
+        "eroeffnen": {"type": "array", "items": {
+            "type": "object",
+            "properties": {
+                "symbol": {"type": "string"},
+                "richtung": {"type": "string", "enum": ["long", "short"]},
+                "hebel": {"type": "integer"},
+                "stop_loss_pct": {"type": "number"},
+                "take_profit_pct": {"type": "number"},
+                "haltedauer_min": {"type": "integer"},
+                "grund": {"type": "string"},
+            },
+            "required": ["symbol", "richtung", "hebel", "stop_loss_pct", "take_profit_pct", "haltedauer_min", "grund"],
+            "additionalProperties": False,
+        }},
     },
-    "required": ["stimmung", "stimmung_grund", "werte"],
+    "required": ["stimmung", "stimmung_grund", "werte", "plan", "schliessen", "eroeffnen"],
     "additionalProperties": False,
 }
 
+# Drei Risikostufen, in der App wählbar. Innerhalb der Leitplanken der Stufe entscheidet die KI frei.
+STUFEN = {
+    "vorsichtig": {"name": "Vorsichtig", "hebel_min": 1, "hebel_max": 3, "sl_min": 0.2, "sl_max": 3.0, "tp_min": 0.2, "tp_max": 8.0,
+                   "halte_min": 30, "halte_max": 1440, "einsatz": 100.0, "max_positionen": 2,
+                   "text": "Handle nur bei sehr klaren, frischen Nachrichten mit hoher Sicherheit. Lieber gar nicht handeln als unsicher. "
+                           "Niedriger Hebel, enger Stop-Loss, Kapitalerhalt geht vor Gewinn."},
+    "ausgewogen": {"name": "Ausgewogen", "hebel_min": 1, "hebel_max": 10, "sl_min": 0.2, "sl_max": 8.0, "tp_min": 0.2, "tp_max": 20.0,
+                   "halte_min": 15, "halte_max": 1440, "einsatz": 150.0, "max_positionen": 4,
+                   "text": "Handle bei klaren Nachrichten mit spürbarem Einfluss. Wähle den Hebel passend zur Sicherheit, "
+                           "Chance und Risiko sollen in einem vernünftigen Verhältnis stehen."},
+    "mutig": {"name": "Mutig", "hebel_min": 1, "hebel_max": 100, "sl_min": 0.1, "sl_max": 20.0, "tp_min": 0.1, "tp_max": 50.0,
+              "halte_min": 10, "halte_max": 1440, "einsatz": 200.0, "max_positionen": 6,
+              "text": "Du darfst auch auf mittelstarke Nachrichten setzen und hohe Hebel nutzen, wenn du überzeugt bist. "
+                      "Größere Schwankungen und Verluste sind in Ordnung, gesucht sind große Chancen."},
+}
+STANDARD_STUFE = "ausgewogen"
 
-def ki_bewerten(meldungen, werte):
-    """Claude bewertet die Schlagzeilen. Braucht ANTHROPIC_API_KEY (GitHub-Secret), sonst None."""
+
+def ki_bewerten(meldungen, werte, lage="", G=None):
+    """Claude bewertet die Schlagzeilen und entscheidet über Trades. Braucht ANTHROPIC_API_KEY (GitHub-Secret), sonst None."""
     if not os.environ.get("ANTHROPIC_API_KEY") or not meldungen:
         return None
     try:
@@ -108,20 +148,35 @@ def ki_bewerten(meldungen, werte):
         return None
     liste = "\n".join(f"{i}. [{m['quelle']}{', zu ' + m['bezug'] if m['bezug'] else ''}] {m['titel']}" for i, m in enumerate(meldungen[:60]))
     werte_txt = ", ".join(f"{s} ({n})" for s, (n, _) in werte.items())
+    G = G or STUFEN[STANDARD_STUFE]
     prompt = (
-        "Du bewertest Schlagzeilen für einen Demo-Trading-Bot, der mit Spielgeld handelt. Schätze ein, wie die Meldungen "
-        "den Kurs der folgenden Werte in den nächsten Stunden beeinflussen.\n"
-        f"Werte: {werte_txt}\n\nSchlagzeilen:\n{liste}\n\n"
-        "Nenne nur Werte, die von mindestens einer Schlagzeile direkt oder klar indirekt betroffen sind (Weltnachrichten wie "
-        "Zinsen, Kriege oder Zölle wirken auf Indizes, ETFs und Krypto). Bekannte, schon eingepreiste Nachrichten gewichtest "
-        "du schwächer. score von -1 (sehr negativ) bis 1 (sehr positiv), sicherheit von 0 bis 1, grund ein kurzer Satz auf "
-        "Deutsch, meldungen die Nummern der Schlagzeilen. stimmung ist die allgemeine Marktstimmung von -1 bis 1."
+        "Du bist der Händler eines Demo-Trading-Bots, der nur mit Spielgeld handelt (kein echtes Geld). Du entscheidest "
+        "komplett selbst, allein auf Grundlage der Nachrichten und der aktuellen Lage: welche Werte du kaufst (long) oder "
+        "leerverkaufst (short), mit welchem Hebel, wo Stop-Loss und Take-Profit liegen, wie lange du höchstens hältst und "
+        "welche offenen Positionen du jetzt schließt. Nichts zu tun ist ausdrücklich erlaubt, wenn die Nachrichten keinen "
+        "klaren Anlass geben.\n\n"
+        f"Risikostufe, die der Nutzer gewählt hat: {G['name']}. {G['text']}\n\n"
+        f"Lage:\n{lage}\n\n"
+        f"Schlagzeilen (Nummer, Quelle, Bezug):\n{liste}\n\n"
+        "Regeln für deine Antwort:\n"
+        f"- hebel ganzzahlig von {G['hebel_min']} bis {G['hebel_max']}. Bedenke: Bei Hebel x ist der Einsatz weg, wenn der Kurs "
+        "um 100/x Prozent gegen dich läuft (Liquidation). Stop-Loss sollte davor liegen.\n"
+        f"- stop_loss_pct und take_profit_pct sind Kursbewegungen in Prozent (Stop-Loss {G['sl_min']} bis {G['sl_max']}, "
+        f"Take-Profit {G['tp_min']} bis {G['tp_max']}). haltedauer_min von {G['halte_min']} bis {G['halte_max']}.\n"
+        "- Eröffne nur Werte, die laut Lage handelbar sind, die nicht schon offen sind, und höchstens so viele, wie Plätze frei sind. "
+        "Ordne eroeffnen nach Überzeugung, die stärkste Idee zuerst.\n"
+        "- schliessen nur für offene Positionen, wenn die Nachrichtenlage dagegen spricht oder der Grund weggefallen ist.\n"
+        "- Bekannte, schon eingepreiste Nachrichten gewichtest du schwächer. Weltnachrichten (Zinsen, Kriege, Zölle) wirken "
+        "auf Indizes, ETFs und Krypto.\n"
+        "- werte: Nachrichtenlage je betroffenem Wert, score -1 (sehr negativ) bis 1 (sehr positiv), sicherheit 0 bis 1, "
+        "meldungen sind die Nummern der Schlagzeilen. stimmung ist die allgemeine Marktstimmung von -1 bis 1.\n"
+        "- plan: ein bis zwei Sätze, was du jetzt tust und warum. Alle Gründe kurz und auf Deutsch."
     )
     try:
         client = anthropic.Anthropic(max_retries=2, timeout=90.0)
         r = client.messages.create(
             model=KI_MODELL,
-            max_tokens=4000,
+            max_tokens=8000,
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
             messages=[{"role": "user", "content": prompt}],
         )
@@ -164,8 +219,9 @@ def wortliste(meldungen, werte):
     return {"stimmung": 0, "stimmung_grund": "Ohne KI bewertet (Wortliste).", "werte": list(werte_out.values())}
 
 
-def aktualisieren(st, werte, jetzt):
-    """Holt Meldungen, bewertet neue höchstens alle 15 Minuten, schreibt st['news']."""
+def aktualisieren(st, werte, jetzt, lage="", positionen_offen=False, G=None):
+    """Holt Meldungen, lässt die KI höchstens alle 15 Minuten entscheiden, schreibt st['news'].
+    Gibt die frische KI-Entscheidung zurück (dict) oder None, wenn diesmal keine neue vorliegt."""
     jetzt_s = jetzt // 1000
     alt = st.get("news", {})
     meldungen = schlagzeilen(werte, jetzt_s)
@@ -174,8 +230,11 @@ def aktualisieren(st, werte, jetzt):
     news = {**alt, "meldungen": meldungen[:40], "stand": jetzt}
     ki_zuletzt_ok = alt.get("quelle", "").startswith("KI")
     faellig = jetzt - alt.get("bewertet", 0) >= KI_ABSTAND_MIN * 60000 or not ki_zuletzt_ok
-    if (neue or not ki_zuletzt_ok) and faellig:
-        erg = ki_bewerten(meldungen[:60], werte)
+    entscheidung = None
+    if (neue or positionen_offen or not ki_zuletzt_ok) and faellig:
+        erg = ki_bewerten(meldungen[:60], werte, lage, G)
+        if erg:
+            entscheidung = {"schliessen": erg.get("schliessen", []), "eroeffnen": erg.get("eroeffnen", [])}
         quelle = f"KI ({KI_MODELL})" if erg else "Wortliste"
         erg = erg or wortliste(meldungen, werte)
         sig = {}
@@ -194,8 +253,9 @@ def aktualisieren(st, werte, jetzt):
         bisher = {s: v for s, v in alt.get("signale", {}).items() if jetzt - v["ts"] < 3 * 3600000}
         news.update({"signale": {**bisher, **sig}, "bewertet": jetzt, "quelle": quelle,
                      "stimmung": erg.get("stimmung", 0), "stimmung_grund": str(erg.get("stimmung_grund", ""))[:200],
+                     "plan": str(erg.get("plan", ""))[:300] if entscheidung else "Ohne KI handelt der Bot nicht neu, er überwacht nur Stop-Loss, Take-Profit und Haltedauer.",
                      "gelesen": list({m["id"] for m in meldungen} | bekannt)[-400:]})
     else:
         news["signale"] = {s: v for s, v in alt.get("signale", {}).items() if jetzt - v["ts"] < 3 * 3600000}
     st["news"] = news
-    return news["signale"]
+    return entscheidung
