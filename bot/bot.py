@@ -55,6 +55,14 @@ def stufe_laden(pfad):
     return G
 
 
+EREIGNISSE = []  # aufgeräumte Meldungen dieses Laufs für die App: {art, titel, detail, grund}
+
+
+def ev(art, titel, detail="", grund=""):
+    """art: kauf, verkauf, tp, sl, liq, schluss, info"""
+    EREIGNISSE.append({"art": art, "titel": titel, "detail": detail, "grund": str(grund or "").strip().rstrip(".")[:220]})
+
+
 def holen(url):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (demo-bot)"})
     with urllib.request.urlopen(req, timeout=20) as r:
@@ -189,14 +197,17 @@ def pruefen(st, m, jetzt):
             if sl_naeher and ueber(schlecht, p["sl"]):
                 e = schliessen(st, p, p["sl"], f"Stop-Loss bei {kurs(p['sl'])}", t * 1000)
                 meld.append(f"Stop-Loss bei {name(p['s'])}: {eur(e)} inklusive Gebühren.")
+                ev("sl", f"Stop-Loss {name(p['s'])}", f"{eur(e)} inklusive Gebühren")
                 fertig = True; break
             if ueber(schlecht, p["liq"]):
                 schliessen(st, p, p["liq"], "liquidiert, Einsatz verloren", t * 1000, betrag=0.0)
                 meld.append(f"{name(p['s'])} wurde liquidiert, der Einsatz von {eur(p['einsatz'])} ist weg.")
+                ev("liq", f"{name(p['s'])} liquidiert", f"Einsatz {eur(p['einsatz'])} verloren, Hebel {p['hebel']}x")
                 fertig = True; break
             if (gut <= p["tp"]) if p["short"] else (gut >= p["tp"]):
                 e = schliessen(st, p, p["tp"], f"Take-Profit bei {kurs(p['tp'])}", t * 1000)
                 meld.append(f"Take-Profit bei {name(p['s'])}: +{eur(e)} inklusive Gebühren.")
+                ev("tp", f"Take-Profit {name(p['s'])}", f"+{eur(e)} inklusive Gebühren")
                 fertig = True; break
         if fertig:
             continue
@@ -204,9 +215,11 @@ def pruefen(st, m, jetzt):
         if jetzt - p["ts"] > halte * 60000:
             e = schliessen(st, p, d["preis"], "Haltedauer abgelaufen", jetzt)
             meld.append(f"{name(p['s'])} nach {halte} Minuten geschlossen: {eur(e)}.")
+            ev("schluss", f"{name(p['s'])} geschlossen", f"Haltedauer {halte} Min abgelaufen · {eur(e)}")
         elif d["klasse"] != "krypto" and (not d["offen"] or jetzt // 1000 > d["schluss"] - REGELN["schluss_vor_boersenende_min"] * 60):
             e = schliessen(st, p, d["preis"], "vor Börsenschluss geschlossen", jetzt)
             meld.append(f"{name(p['s'])} vor Börsenschluss geschlossen: {eur(e)}.")
+            ev("schluss", f"{name(p['s'])} geschlossen", f"vor Börsenschluss · {eur(e)}")
     for s, d in m.items():
         if d["kerzen"]:
             geprueft[s] = d["kerzen"][-1][0] + 60
@@ -267,6 +280,7 @@ def ki_handeln(st, m, jetzt, ent):
             continue
         e = schliessen(st, p, d["preis"], f"KI: {str(z.get('grund', ''))[:120]}", jetzt)
         meld.append(f"{name(p['s'])} auf KI-Entscheidung geschlossen: {eur(e)}. Grund: {str(z.get('grund', ''))[:120]}")
+        ev("verkauf", f"{name(p['s'])} verkauft", f"KI-Entscheidung · {eur(e)}", z.get("grund", ""))
     for o in ent.get("eroeffnen", []):
         sym = str(o.get("symbol", "")).upper()
         s = next((x for x in m if x.upper() == sym), None)
@@ -275,16 +289,18 @@ def ki_handeln(st, m, jetzt, ent):
         d = m[s]
         if not handelbar(d, jetzt):
             meld.append(f"{name(s)} wollte die KI handeln, die Börse ist aber zu.")
+            ev("info", f"{name(s)} nicht gehandelt", "Börse geschlossen")
             continue
         if len(st["positionen"]) >= R["max_positionen"] or st["bargeld"] < R["einsatz"] + R["gebuehr"]:
             meld.append("Weitere KI-Ideen übersprungen: keine freien Plätze oder zu wenig Spielgeld.")
+            ev("info", "Weitere KI-Ideen übersprungen", "keine freien Plätze oder zu wenig Spielgeld")
             break
         short = o.get("richtung") == "short"
         h = int(round(zahl_in(o.get("hebel"), G["hebel_min"], G["hebel_max"], 1)))
         sl = zahl_in(o.get("stop_loss_pct"), G["sl_min"], G["sl_max"], 1.0)
         tp = zahl_in(o.get("take_profit_pct"), G["tp_min"], G["tp_max"], 2.0)
         halte = int(zahl_in(o.get("haltedauer_min"), G["halte_min"], G["halte_max"], 120))
-        grund = f"KI: {str(o.get('grund', ''))[:160]}"
+        grund = f"KI: {str(o.get('grund', '')).strip().rstrip('.')[:160]}"
         preis = d["preis"]
         p = {"s": s, "name": name(s), "klasse": d["klasse"], "meine": s in MEINE, "short": short, "hebel": h, "einsatz": R["einsatz"],
              "kurs": preis, "menge": R["einsatz"] * h / preis, "ts": jetzt, "halte_min": halte, "grund": grund,
@@ -297,8 +313,11 @@ def ki_handeln(st, m, jetzt, ent):
         richtung = "Short (Wette auf fallende Kurse)" if short else "Long (Wette auf steigende Kurse)"
         meld.append(f"{richtung} {name(s)} {h}x eröffnet, {eur(R['einsatz'])} Einsatz zu {kurs(preis)}. {grund}. "
                     f"Stop-Loss {kurs(p['sl'])}, Take-Profit {kurs(p['tp'])}, spätestens nach {halte} Minuten.")
+        ev("kauf", f"{'Short' if short else 'Long'} {name(s)} {h}x",
+           f"{eur(R['einsatz'])} zu {kurs(preis)} · Stop-Loss {kurs(p['sl'])} · Take-Profit {kurs(p['tp'])} · max. {halte} Min", o.get("grund", ""))
     if not meld:
         meld.append("Die KI sieht gerade keinen Anlass zu handeln. " + st.get("news", {}).get("plan", ""))
+        ev("info", "Kein neuer Trade", "Die KI sieht gerade keinen Anlass", st.get("news", {}).get("plan", ""))
     return meld
 
 
@@ -331,6 +350,9 @@ def main():
     st["laeufe"] = st.get("laeufe", 0) + 1
     st["aktualisiert"] = jetzt
     st["notiz"] = " ".join(meld)
+    if not EREIGNISSE and meld:
+        ev("info", meld[0][:90])
+    st["ereignisse"] = EREIGNISSE[:12]
     st["regeln"] = REGELN
     st["werte"] = {s: {"name": n, "klasse": k, "meine": s in MEINE} for s, (n, k) in WERTE.items()}
     st["eurusd"] = FX.get("USD")
