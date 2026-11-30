@@ -9,7 +9,9 @@ Jede Nachricht wird streng geprüft: Aktien und ETFs müssen in universum.json s
 Krypto muss bei Coinbase in Euro handelbar sein. Höchstens 40 Werte.
 
   python werkzeuge/wuensche.py
-Schreibt meine_werte.json nur bei Änderungen und gibt dann 'geaendert=1' in GITHUB_OUTPUT aus.
+Außerdem die Risikostufe des Bots ({"aktion": "risiko", "stufe": "vorsichtig"|"ausgewogen"|"mutig"}),
+gespeichert in einstellungen.json. Die letzte Nachricht gewinnt.
+Schreibt meine_werte.json und einstellungen.json nur bei Änderungen und gibt dann 'geaendert=1' in GITHUB_OUTPUT aus.
 """
 import json
 import os
@@ -19,6 +21,8 @@ from pathlib import Path
 
 KANAL = "trading-demo-2851473014d96c49"
 DATEI = Path("meine_werte.json")
+EINSTELLUNGEN = Path("einstellungen.json")
+STUFEN = ("vorsichtig", "ausgewogen", "mutig")
 UNIVERSUM = Path("universum.json")
 MAX = 40
 
@@ -47,9 +51,18 @@ def main():
     krypto_ok = {}
     liste = json.loads(DATEI.read_text()) if DATEI.exists() else []
     vorher = json.dumps(liste)
+    try:
+        einst = json.loads(EINSTELLUNGEN.read_text())
+    except Exception:
+        einst = {}
+    einst_vorher = json.dumps(einst, sort_keys=True)
     log = []
-    for _, _, e in nachrichten():
+    for zeit, _, e in nachrichten():
         if not isinstance(e, dict):
+            continue
+        if e.get("aktion") == "risiko":
+            if e.get("stufe") in STUFEN and zeit >= einst.get("seit", 0):
+                einst = {"stufe": e["stufe"], "seit": zeit}
             continue
         aktion, sym, typ = str(e.get("aktion", "")), str(e.get("symbol", "")).upper().strip(), str(e.get("typ", ""))
         if aktion not in ("hinzufuegen", "entfernen") or typ not in ("aktie", "etf", "krypto"):
@@ -81,9 +94,14 @@ def main():
         elif aktion == "entfernen" and drin:
             liste = [x for x in liste if x["symbol"] != sym]
             log.append(f"- {sym}")
+    einst_neu = json.dumps(einst, sort_keys=True) != einst_vorher
+    if einst_neu:
+        EINSTELLUNGEN.write_text(json.dumps(einst, ensure_ascii=False, indent=1) + "\n")
+        log.append(f"Risikostufe {einst['stufe']}")
     geaendert = json.dumps(liste) != vorher
     if geaendert:
         DATEI.write_text(json.dumps(liste, ensure_ascii=False, indent=1) + "\n")
+    if geaendert or einst_neu:
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a") as f:
                 f.write("geaendert=1\n")
