@@ -11,6 +11,8 @@ Krypto muss bei Coinbase in Euro handelbar sein. Höchstens 40 Werte.
   python werkzeuge/wuensche.py
 Außerdem die Risikostufe des Bots ({"aktion": "risiko", "stufe": "vorsichtig"|"ausgewogen"|"mutig"|"extrem"}),
 gespeichert in einstellungen.json. Die letzte Nachricht gewinnt.
+Außerdem Handelszeit und Tageslimits ({"aktion": "limit", "zeit_an", "von", "bis", "max_trades", "stopp_gewinne",
+"tagesziel", "verlustgrenze", "schliessen"}), gespeichert unter "limit". Auch hier gewinnt die letzte Nachricht.
 Schreibt meine_werte.json und einstellungen.json nur bei Änderungen und gibt dann 'geaendert=1' in GITHUB_OUTPUT aus.
 """
 import json
@@ -31,6 +33,24 @@ def holen(url):
     req = urllib.request.Request(url, headers={"User-Agent": "trading-demo-bot"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return r.read().decode("utf-8", "replace")
+
+
+def limit_pruefen(e):
+    """Nur bekannte Felder mit gültigen Werten übernehmen. Ungültige Uhrzeit: ganze Nachricht verwerfen."""
+    L = {"zeit_an": bool(e.get("zeit_an")), "schliessen": bool(e.get("schliessen"))}
+    for k in ("von", "bis"):
+        v = str(e.get(k, ""))
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v):
+            return None
+        L[k] = v
+    try:
+        L["max_trades"] = max(0, min(50, int(e.get("max_trades") or 0)))
+        L["stopp_gewinne"] = max(0, min(20, int(e.get("stopp_gewinne") or 0)))
+        L["tagesziel"] = round(max(0.0, min(10000.0, float(e.get("tagesziel") or 0))), 2)
+        L["verlustgrenze"] = round(max(0.0, min(10000.0, float(e.get("verlustgrenze") or 0))), 2)
+    except (TypeError, ValueError):
+        return None
+    return L
 
 
 def nachrichten():
@@ -62,7 +82,13 @@ def main():
             continue
         if e.get("aktion") == "risiko":
             if e.get("stufe") in STUFEN and zeit >= einst.get("seit", 0):
-                einst = {"stufe": e["stufe"], "seit": zeit}
+                einst = {**einst, "stufe": e["stufe"], "seit": zeit}
+            continue
+        if e.get("aktion") == "limit":
+            if zeit >= einst.get("limit_seit", 0):
+                L = limit_pruefen(e)
+                if L is not None:
+                    einst = {**einst, "limit": L, "limit_seit": zeit}
             continue
         aktion, sym, typ = str(e.get("aktion", "")), str(e.get("symbol", "")).upper().strip(), str(e.get("typ", ""))
         if aktion not in ("hinzufuegen", "entfernen") or typ not in ("aktie", "etf", "krypto"):
@@ -97,7 +123,7 @@ def main():
     einst_neu = json.dumps(einst, sort_keys=True) != einst_vorher
     if einst_neu:
         EINSTELLUNGEN.write_text(json.dumps(einst, ensure_ascii=False, indent=1) + "\n")
-        log.append(f"Risikostufe {einst['stufe']}")
+        log.append(f"Einstellungen: Stufe {einst.get('stufe', '-')}, Limit {einst.get('limit', '-')}")
     geaendert = json.dumps(liste) != vorher
     if geaendert:
         DATEI.write_text(json.dumps(liste, ensure_ascii=False, indent=1) + "\n")
