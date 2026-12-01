@@ -78,6 +78,34 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;z-index:51;background:var(--s2);color:var(--ink);border-radius:14px;padding:10px 16px;font-weight:600;font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.35);transition:opacity .25s,transform .25s;pointer-events:none;max-width:calc(100vw - 40px)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0}
+/* Frei anordnbare Bereiche (Ansicht anpassen) */
+.spalten{display:flex;gap:0 40px;align-items:flex-start}
+.spalte{flex:1 1 0;min-width:0;display:flex;flex-direction:column}
+.spalte>.panel:first-child>h2:first-child{margin-top:18px}
+.spalten.n1 .spalte>.panel:first-child>h2:first-child{margin-top:28px}
+.panel{position:relative;min-width:0}
+.ans-kopf{display:none}
+html.ans .panel{outline:1.5px dashed var(--line);outline-offset:6px;border-radius:12px;margin:14px 0 18px;padding-top:2px}
+html.ans .panel>*:not(.ans-kopf){pointer-events:none;opacity:.55}
+html.ans .ans-kopf{display:flex;align-items:center;gap:6px;background:var(--s1);border-radius:10px;padding:6px 8px;margin:0 0 6px;font-size:14px;font-weight:600;touch-action:none;user-select:none;-webkit-user-select:none}
+.ans-kopf .griff{cursor:grab;color:var(--mute);font-size:18px;line-height:1;padding:2px 4px}
+.ans-kopf .nm{flex:1;cursor:grab;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ans-kopf button{color:var(--ink2);font-size:13px;font-weight:600;padding:4px 7px;border-radius:8px;background:var(--s2)}
+.ans-kopf button:disabled{opacity:.3}
+.panel.zieht{position:fixed;z-index:60;pointer-events:none;opacity:.92;box-shadow:0 12px 40px rgba(0,0,0,.45);background:var(--bg);border-radius:12px}
+.platzhalter{border:2px dashed #7cc4ff;border-radius:12px;margin:14px 0 18px;background:rgba(124,196,255,.07)}
+.ansleiste{position:sticky;top:0;z-index:6;background:var(--s1);border-radius:16px;padding:12px 14px;margin:10px 0 6px;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+html.mac-app .ansleiste{top:64px}
+.ansleiste[hidden]{display:none}
+.ans-z{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ans-z[hidden]{display:none}
+.ans-z>span:not(.ans-l){color:var(--mute);font-size:13px}
+.ans-l{color:var(--mute);font-size:12px;font-weight:600}
+.ansleiste .chips{margin:0}
+.ansleiste .chips button:disabled{opacity:.3}
+.ans-k{margin-left:auto}
+.ans-k button{font-weight:600;font-size:14px;padding:7px 12px;border-radius:10px;background:var(--s2)}
+.ans-k .ans-ok{background:var(--ink);color:var(--bg)}
 .card{background:var(--s1);border-radius:14px;padding:12px 14px;min-width:0}
 .card span{display:block;color:var(--mute);font-size:12px;font-weight:500}
 .card b{font-size:16px;font-weight:600}
@@ -169,9 +197,7 @@ html.maus .rng button:hover,html.maus .chips button:not(.on):hover{color:var(--i
 /* Breite Fenster und Vollbild: mehrere Spalten statt einer schmalen Spalte in der Mitte */
 @media (min-width:760px){
   .app{max-width:1120px;padding-left:max(32px,env(safe-area-inset-left));padding-right:max(32px,env(safe-area-inset-right))}
-  .spalten{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:40px;align-items:start}
-  .sp-depot{grid-column:1;grid-row:1}.sp-news{grid-column:1;grid-row:2}.sp-markt{grid-column:2;grid-row:1 / span 2}
-  .sp-markt>h2:first-child{margin-top:18px}
+  .spalten{column-gap:40px}
   .chart{margin-left:0;margin-right:0}
   .such-feld{max-width:520px}
   .foot{max-width:640px;margin-left:auto;margin-right:auto}
@@ -179,9 +205,7 @@ html.maus .rng button:hover,html.maus .chips button:not(.on):hover{color:var(--i
 }
 @media (min-width:1180px){
   .app{max-width:1640px}
-  .spalten{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);column-gap:44px}
-  .sp-depot{grid-column:1;grid-row:1}.sp-markt{grid-column:2;grid-row:1}.sp-news{grid-column:3;grid-row:1}
-  .sp-news>h2:first-child{margin-top:18px}
+  .spalten{column-gap:44px}
   .chart{height:230px}
 }
 /* Mac-App im Vollbild: keine Titelleiste, also kein Abstand dafür */
@@ -195,40 +219,58 @@ html.mac-app.vollbild .ueber .kopf{padding-top:14px}
 </head>
 <body>
 <div class="app">
-  <div class="top"><b class="marke"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" fill="#111"/><path d="M6 23 L11 19 L14 21 L18 15 L21 17 L26 9" fill="none" stroke="#33d17a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="26" cy="9" r="2" fill="#fff"/></svg>Trading-Demo</b><div style="display:flex;gap:8px;align-items:center"><span class="status" id="status"><i></i><span>lädt …</span></span><button class="such-btn" id="such-auf" aria-label="Suchen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button></div></div>
+  <div class="top"><b class="marke"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" fill="#111"/><path d="M6 23 L11 19 L14 21 L18 15 L21 17 L26 9" fill="none" stroke="#33d17a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="26" cy="9" r="2" fill="#fff"/></svg>Trading-Demo</b><div style="display:flex;gap:8px;align-items:center"><span class="status" id="status"><i></i><span>lädt …</span></span><button class="such-btn" id="ans-auf" aria-label="Ansicht anpassen" title="Ansicht anpassen: Bereiche verschieben, ein- und ausblenden"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></button><button class="such-btn" id="such-auf" aria-label="Suchen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button></div></div>
+  <div class="ansleiste" id="ansleiste" hidden>
+    <div class="ans-z"><b>Ansicht anpassen</b><span>Bereiche am Griff ⠿ ziehen oder mit den Pfeilen verschieben.</span></div>
+    <div class="ans-z"><span class="ans-l">Spalten</span><div class="chips" id="ans-spalten"><button data-n="auto">Automatisch</button><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button></div></div>
+    <div class="ans-z" id="ans-weg-z"><span class="ans-l">Ausgeblendet</span><div class="chips" id="ans-weg"></div></div>
+    <div class="ans-z ans-k"><button id="ans-reset">Zurücksetzen</button><button id="ans-fertig" class="ans-ok">Fertig</button></div>
+  </div>
   <button class="such-feld" id="such-auf2"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Aktien, ETFs und Krypto suchen</button>
   <div class="install" id="install"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>Als App installieren: unten auf <b>Teilen</b> tippen, dann <b>Zum Home-Bildschirm</b>.</span><button id="install-zu" aria-label="Hinweis schließen">×</button></div>
-  <div class="spalten">
-  <section class="sp sp-depot">
+  <div class="spalten" id="spalten">
+  <section class="panel" data-p="depot" data-name="Depot">
   <div class="lbl">Demo-Depot · Spielgeld</div>
   <div class="big" id="wert">–</div>
   <div class="chg" id="chg"></div>
   <div class="chart" id="chart"></div>
   <div class="rng" id="rng"><button data-r="360">6 Std</button><button data-r="1440" class="on">1 Tag</button><button data-r="10080">1 Woche</button><button data-r="0">Alles</button></div>
   <div class="notiz"><span class="ic">BOT</span><div><small id="notiz-zeit">Bot</small><div id="notiz">Stand wird geladen …</div></div></div>
+  </section>
+  <section class="panel" data-p="kennzahlen" data-name="Kennzahlen">
   <div class="cards" id="cards"></div>
+  </section>
+  <section class="panel" data-p="risiko" data-name="Risiko">
   <h2>Risiko des Bots</h2>
   <div class="chips risiko" id="risiko"><button data-s="vorsichtig">Vorsichtig</button><button data-s="ausgewogen">Ausgewogen</button><button data-s="mutig">Mutig</button><button data-s="extrem">Extrem</button></div>
   <p class="risiko-info" id="risiko-info"></p>
   </section>
-  <section class="sp sp-markt">
+  <section class="panel" data-p="positionen" data-name="Offene Positionen">
   <h2>Offene Positionen</h2>
   <div id="pos"></div>
+  </section>
+  <section class="panel" data-p="maerkte" data-name="Märkte">
+  <h2>Märkte</h2>
   <div class="chips" id="tabs"><button data-k="meine">★ Meine</button><button data-k="krypto" class="on">Krypto</button><button data-k="aktie">Aktien</button><button data-k="etf">ETFs</button></div>
   <div class="markt-info" id="markt-info"></div>
   <div id="kurse"></div>
   </section>
-  <section class="sp sp-news">
+  <section class="panel" data-p="news" data-name="Nachrichten">
   <h2>Nachrichten<small id="news-stand"></small></h2>
   <div class="stimmung" id="stimmung"></div>
   <div id="news-signale"></div>
   <div id="news-liste"></div>
+  </section>
+  <section class="panel" data-p="aktivitaet" data-name="Aktivität">
   <h2>Aktivität</h2>
   <div id="trades"></div>
+  </section>
+  <section class="panel" data-p="regeln" data-name="So handelt der Bot">
   <h2>So handelt der Bot</h2>
   <div class="regeln" id="regeln"></div>
   </section>
   </div>
+  <div class="ablage" id="ablage" hidden></div>
   <p class="foot">Nur Spielgeld, kein echter Handel und keine Anlageempfehlung.<br>Der Bot läuft etwa alle 5 Minuten auf GitHub. Krypto-Kurse sind live (Coinbase), Aktien und ETFs kommen von Xetra über Yahoo und werden mit jedem Lauf des Bots aktualisiert, teils verzögert.</p>
 </div>
 <div class="ueber" id="ueber">
@@ -515,7 +557,7 @@ const FX = (() => {
   let tId;
   function toast(text){ const t = $("toast"); t.textContent = text; t.classList.add("on"); clearTimeout(tId); tId = setTimeout(() => t.classList.remove("on"), 3200); }
   function spielen(art, text, el){ if (text) toast(text); if (still || !EFFEKTE[art] || document.hidden) return; const [x, y] = mitte(el); EFFEKTE[art](x, y); start(); }
-  return {spielen};
+  return {spielen, toast};
 })();
 // Neue Trades seit dem letzten Besuch erkennen und je Art einen Effekt zeigen (beim ersten Besuch nichts)
 const FXKEY = "trading-demo-fx-bis";
@@ -585,6 +627,152 @@ setInterval(() => {if (!document.hidden) standLaden();}, 60000);
 setInterval(() => {if (!document.hidden) kurvenLaden();}, 60000);
 setInterval(status, 1000);
 document.addEventListener("visibilitychange", () => {if (!document.hidden){kurseLaden(); standLaden();}});
+
+// ---------- Ansicht anpassen: Bereiche frei anordnen, je Spaltenzahl gespeichert ----------
+const Ansicht = (() => {
+  const KEY = "trading-demo-ansicht";
+  const STANDARD = {
+    1: [["depot","kennzahlen","risiko","positionen","maerkte","news","aktivitaet","regeln"]],
+    2: [["depot","kennzahlen","risiko","news","aktivitaet","regeln"],["positionen","maerkte"]],
+    3: [["depot","kennzahlen","risiko"],["positionen","maerkte"],["news","aktivitaet","regeln"]]
+  };
+  const box = $("spalten"), ablage = $("ablage");
+  const P = {}; box.querySelectorAll(".panel").forEach(el => P[el.dataset.p] = el);
+  let cfg = {spalten:"auto", weg:[], lay:{}};
+  try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem(KEY)) || {}); } catch(e) {}
+  const speichern = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch(e) {} };
+  const maxN = () => innerWidth >= 1180 ? 3 : innerWidth >= 760 ? 2 : 1;
+  const nJetzt = () => cfg.spalten === "auto" ? maxN() : Math.min(+cfg.spalten, maxN());
+  let n = 0;
+
+  // Kopfleiste je Bereich (nur im Anpassen-Modus sichtbar)
+  for (const [id, el] of Object.entries(P)){
+    const k = document.createElement("div"); k.className = "ans-kopf";
+    k.innerHTML = `<span class="griff" aria-hidden="true">⠿</span><span class="nm">${esc(el.dataset.name)}</span>`+
+      `<button data-m="hoch" aria-label="nach oben">↑</button><button data-m="runter" aria-label="nach unten">↓</button>`+
+      `<button data-m="links" aria-label="Spalte links">←</button><button data-m="rechts" aria-label="Spalte rechts">→</button>`+
+      `<button data-m="weg">Ausblenden</button>`;
+    el.prepend(k);
+  }
+
+  function layout(){
+    // gespeicherte Anordnung für diese Spaltenzahl, ergänzt um fehlende Bereiche
+    const L = (cfg.lay[n] || STANDARD[n]).map(c => c.filter(id => P[id]));
+    while (L.length < n) L.push([]);
+    L.length = n;
+    const da = new Set(L.flat());
+    STANDARD[n].forEach((c, i) => c.forEach(id => { if (!da.has(id)) { L[i].push(id); da.add(id); } }));
+    return L;
+  }
+  function aufbauen(){
+    n = nJetzt();
+    const L = layout();
+    box.className = "spalten n" + n;
+    box.innerHTML = "";
+    L.forEach(c => {
+      const sp = document.createElement("div"); sp.className = "spalte";
+      c.forEach(id => { if (!cfg.weg.includes(id)) sp.appendChild(P[id]); });
+      box.appendChild(sp);
+    });
+    cfg.weg.forEach(id => P[id] && ablage.appendChild(P[id]));
+    knoepfe();
+  }
+  function merken(){
+    cfg.lay[n] = [...box.querySelectorAll(".spalte")].map(sp => [...sp.querySelectorAll(":scope>.panel")].map(el => el.dataset.p));
+    // ausgeblendete Bereiche behalten ihre alte Spalte
+    const alt = layout();
+    cfg.weg.forEach(id => { const i = alt.findIndex(c => c.includes(id)); if (i >= 0 && !cfg.lay[n][i].includes(id)) cfg.lay[n][i].push(id); });
+    speichern(); knoepfe();
+  }
+  function knoepfe(){
+    const sp = [...box.querySelectorAll(".spalte")];
+    sp.forEach((s, si) => [...s.querySelectorAll(":scope>.panel")].forEach((el, i, arr) => {
+      const b = m => el.querySelector(`.ans-kopf [data-m="${m}"]`);
+      b("hoch").disabled = i === 0; b("runter").disabled = i === arr.length - 1;
+      b("links").disabled = si === 0; b("rechts").disabled = si === sp.length - 1;
+      b("links").hidden = b("rechts").hidden = sp.length < 2;
+    }));
+    $("ans-spalten").querySelectorAll("button").forEach(b => {
+      b.classList.toggle("on", String(cfg.spalten) === b.dataset.n);
+      b.disabled = b.dataset.n !== "auto" && +b.dataset.n > maxN();
+      b.title = b.disabled ? "Fenster zu schmal für so viele Spalten" : "";
+    });
+    $("ans-weg").innerHTML = cfg.weg.map(id => `<button data-p="${id}">+ ${esc(P[id].dataset.name)}</button>`).join("");
+    $("ans-weg-z").hidden = !cfg.weg.length;
+  }
+
+  // Pfeile und Ausblenden
+  box.addEventListener("click", e => {
+    const b = e.target.closest(".ans-kopf button"); if (!b) return;
+    const el = b.closest(".panel"), sp = el.parentNode, alle = [...box.querySelectorAll(".spalte")], si = alle.indexOf(sp);
+    const m = b.dataset.m;
+    if (m === "hoch" && el.previousElementSibling) sp.insertBefore(el, el.previousElementSibling);
+    else if (m === "runter" && el.nextElementSibling) sp.insertBefore(el.nextElementSibling, el);
+    else if (m === "links" && si > 0) alle[si-1].appendChild(el);
+    else if (m === "rechts" && si < alle.length - 1) alle[si+1].appendChild(el);
+    else if (m === "weg"){ cfg.weg.push(el.dataset.p); ablage.appendChild(el); }
+    merken();
+    if (m !== "weg") el.scrollIntoView({block:"nearest", behavior:"smooth"});
+  });
+  $("ans-weg").addEventListener("click", e => {
+    const b = e.target.closest("button[data-p]"); if (!b) return;
+    cfg.weg = cfg.weg.filter(x => x !== b.dataset.p); speichern(); aufbauen();
+    P[b.dataset.p].scrollIntoView({block:"center", behavior:"smooth"});
+  });
+  $("ans-spalten").addEventListener("click", e => {
+    const b = e.target.closest("button[data-n]"); if (!b || b.disabled) return;
+    cfg.spalten = b.dataset.n === "auto" ? "auto" : +b.dataset.n; speichern(); aufbauen();
+  });
+  $("ans-reset").onclick = () => { cfg = {spalten:"auto", weg:[], lay:{}}; speichern(); aufbauen(); FX.toast("Ansicht zurückgesetzt"); };
+
+  // Ziehen mit Maus oder Finger (am Griff oder Namen)
+  let zug = null;
+  box.addEventListener("pointerdown", e => {
+    if (!document.documentElement.classList.contains("ans")) return;
+    const h = e.target.closest(".ans-kopf .griff, .ans-kopf .nm"); if (!h) return;
+    const el = h.closest(".panel"), r = el.getBoundingClientRect();
+    e.preventDefault();
+    const ph = document.createElement("div"); ph.className = "platzhalter"; ph.style.height = r.height + "px";
+    el.parentNode.insertBefore(ph, el);
+    Object.assign(el.style, {width: r.width + "px", left: r.left + "px", top: r.top + "px"});
+    el.classList.add("zieht"); document.body.appendChild(el);
+    zug = {el, ph, dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId};
+    h.setPointerCapture && h.setPointerCapture(e.pointerId);
+  });
+  addEventListener("pointermove", e => {
+    if (!zug || e.pointerId !== zug.id) return;
+    zug.el.style.left = (e.clientX - zug.dx) + "px"; zug.el.style.top = (e.clientY - zug.dy) + "px";
+    // Zielspalte: die, über der der Zeiger steht (sonst die nächste)
+    const sp = [...box.querySelectorAll(".spalte")];
+    let ziel = sp[0], best = Infinity;
+    sp.forEach(s => { const r = s.getBoundingClientRect(), d = e.clientX < r.left ? r.left - e.clientX : e.clientX > r.right ? e.clientX - r.right : 0; if (d < best){ best = d; ziel = s; } });
+    const vor = [...ziel.querySelectorAll(":scope>.panel")].find(p => { const r = p.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+    vor ? ziel.insertBefore(zug.ph, vor) : ziel.appendChild(zug.ph);
+    // am Rand automatisch scrollen
+    if (e.clientY < 90) scrollBy(0, -14); else if (e.clientY > innerHeight - 60) scrollBy(0, 14);
+  });
+  const loslassen = e => {
+    if (!zug || e.pointerId !== zug.id) return;
+    const {el, ph} = zug; zug = null;
+    el.classList.remove("zieht"); el.style.cssText = "";
+    ph.replaceWith(el); merken();
+  };
+  addEventListener("pointerup", loslassen); addEventListener("pointercancel", loslassen);
+
+  function modus(an){
+    document.documentElement.classList.toggle("ans", an);
+    $("ansleiste").hidden = !an;
+    knoepfe();
+    if (an) scrollTo({top:0, behavior:"smooth"});
+  }
+  $("ans-auf").onclick = () => modus(!document.documentElement.classList.contains("ans"));
+  $("ans-fertig").onclick = () => { modus(false); FX.toast("Ansicht gespeichert"); };
+  addEventListener("keydown", e => { if (e.key === "Escape" && document.documentElement.classList.contains("ans")) modus(false); });
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (nJetzt() !== n) aufbauen(); else knoepfe(); }, 120); });
+  window.ansichtAnpassen = () => modus(!document.documentElement.classList.contains("ans"));
+  aufbauen();
+  return {aufbauen, modus};
+})();
 </script>
 </body>
 </html>
