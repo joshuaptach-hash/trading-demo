@@ -46,7 +46,7 @@ REGELN = {"startkapital": 1000.0, "einsatz": 150.0, "max_positionen": 4, "gebueh
 
 
 LIMIT_STANDARD = {"zeit_an": False, "von": "09:00", "bis": "12:00", "max_trades": 0, "stopp_gewinne": 0,
-                  "tagesziel": 0.0, "verlustgrenze": 0.0, "schliessen": False}
+                  "tagesziel": 0.0, "verlustgrenze": 0.0, "schliessen": False, "sichern_ab": 0.0}
 
 
 def limit_laden(pfad):
@@ -71,7 +71,43 @@ def limit_laden(pfad):
                 L[k] = round(max(0.0, min(10000.0, float(roh.get(k) or 0))), 2)
             except (TypeError, ValueError):
                 pass
+        try:
+            L["sichern_ab"] = round(max(0.0, min(1000000.0, float(roh.get("sichern_ab") or 0))), 2)
+        except (TypeError, ValueError):
+            pass
     return L
+
+
+def gewinn_sichern(st, m, L, jetzt):
+    """Erreicht das Depot den Wert "sichern_ab", wird alles über dem Startkapital beiseitegelegt (gesichert)
+    und nicht mehr gehandelt. Fehlt Bargeld, schließt der Bot zuerst die Positionen mit dem größten Gewinn."""
+    ziel = L.get("sichern_ab") or 0
+    if not ziel or ziel <= st["start"]:
+        return []
+    depot = st["bargeld"] + sum(wert(p, m[p["s"]]["preis"]) if p["s"] in m else p["einsatz"] for p in st["positionen"])
+    if depot < ziel:
+        return []
+    meld = []
+    gewinn = depot - st["start"]
+    for p in sorted(st["positionen"], key=lambda p: -(wert(p, m[p["s"]]["preis"]) - p["einsatz"]) if p["s"] in m else 0):
+        if st["bargeld"] >= gewinn:
+            break
+        d = m.get(p["s"])
+        if d and (d["klasse"] == "krypto" or d["offen"]):
+            e = schliessen(st, p, d["preis"], "Gewinn sichern", jetzt)
+            meld.append(f"{name(p['s'])} geschlossen, um den Gewinn zu sichern: {eur(e)}.")
+            ev("schluss", f"{name(p['s'])} geschlossen", f"Gewinn sichern · {eur(e)}")
+    depot = st["bargeld"] + sum(wert(p, m[p["s"]]["preis"]) if p["s"] in m else p["einsatz"] for p in st["positionen"])
+    betrag = round(min(depot - st["start"], st["bargeld"]), 2)  # Gebühren beim Schließen mindern den Gewinn
+    if betrag <= 0:
+        return meld
+    st["bargeld"] -= betrag
+    st["gesichert"] = round(st.get("gesichert", 0) + betrag, 2)
+    st["sicherungen"] = (st.get("sicherungen") or [])[-49:] + [{"ts": jetzt, "betrag": betrag, "depot": round(depot, 2)}]
+    meld.append(f"Gewinn gesichert: {eur(betrag)} beiseitegelegt, das Depot handelt wieder mit {eur(depot - betrag)}. "
+                f"Gesichert insgesamt {eur(st['gesichert'])}.")
+    ev("tp", "Gewinn gesichert", f"{eur(betrag)} beiseitegelegt · insgesamt {eur(st['gesichert'])}")
+    return meld
 
 
 def berlin(ms):
@@ -109,6 +145,84 @@ def limit_lage(st, L, jetzt):
     rest = None if not L["max_trades"] else max(0, L["max_trades"] - zahlen["trades"])
     return {"pause": bool(grund), "grund": grund or "", "art": art or "", "heute": zahlen, "im_fenster": im_fenster,
             "rest_trades": rest, "uhrzeit": hm}
+
+
+SCHWANKUNG_EUR, SCHWANKUNG_PCT = 15.0, 1.5   # ab hier gilt eine Bewegung seit dem letzten Lauf als stark
+
+
+def preis_um(d, ts_ms):
+    """Kurs eines Werts zu einem früheren Zeitpunkt aus den 1-Minuten-Kerzen (Schlusskurs der letzten Kerze davor)."""
+    k = [x for x in d.get("kerzen", []) if x[0] * 1000 <= ts_ms]
+    return k[-1][3] if k else None
+
+
+def schwankung_erklaeren(st, m, jetzt, vorher_ts, vorher_wert, gesamt, pv, pk=None):
+    """Bei starker Bewegung seit dem letzten Lauf: Wer hat sie verursacht und was sagen die Nachrichten dazu?
+    Ohne KI-Aufruf, nur aus Positionen, geschlossenen Trades und der letzten Nachrichten-Bewertung."""
+    delta = gesamt - vorher_wert
+    if not vorher_ts or abs(delta) < max(SCHWANKUNG_EUR, vorher_wert * SCHWANKUNG_PCT / 100):
+        return None
+    treiber = []
+    for p in st["positionen"]:  # offene Positionen, die schon vorher offen waren
+        d = m.get(p["s"])
+        if not d or p["ts"] > vorher_ts:
+            continue
+        alt = pv.get(p["s"])
+        alt_preis = None
+        if alt is None:
+            alt_preis = preis_um(d, vorher_ts)
+            alt = wert(p, alt_preis) if alt_preis else None
+        if alt is None:
+            continue
+        alt_preis = alt_preis or (pk or {}).get(p["s"])
+        tr = {"s": p["s"], "name": name(p["s"]), "beitrag": round(wert(p, d["preis"]) - alt, 2), "hebel": p["hebel"],
+              "short": p["short"], "art": "offen"}
+        if alt_preis:
+            tr["kurs_pct"] = round((d["preis"] / alt_preis - 1) * 100, 2)
+        treiber.append(tr)
+    for t in st["trades"]:  # in diesem Lauf geschlossen (Stop-Loss, Take-Profit, KI …)
+        if t.get("aktion") == "Geschlossen" and t.get("ts", 0) > vorher_ts and t["s"] in pv:
+            treiber.append({"s": t["s"], "name": name(t["s"]), "beitrag": round(t.get("betrag", 0) - t.get("gebuehr", 0) - pv[t["s"]], 2),
+                            "hebel": t.get("hebel"), "short": t.get("short"), "art": "geschlossen", "grund": t.get("grund", "")})
+    treiber.sort(key=lambda x: -abs(x["beitrag"]))
+    haupt = [x for x in treiber if x["beitrag"] * delta > 0 and abs(x["beitrag"]) >= 1][:3]  # nur, was in dieselbe Richtung ging
+    erklaert = sum(x["beitrag"] for x in haupt)
+    N = st.get("news", {}) or {}
+    sig = N.get("signale", {}) or {}
+    news = []
+    for x in haupt:
+        g = sig.get(x["s"])
+        if g and g.get("grund"):
+            titel = (g.get("titel") or [""])[0] if isinstance(g.get("titel"), list) else str(g.get("titel") or "")
+            news.append({"s": x["s"], "name": x["name"], "grund": str(g["grund"])[:220], "titel": titel[:160], "score": g.get("score")})
+    min_ = max(1, round((jetzt - vorher_ts) / 60000))
+    teile = [f"{'Plus' if delta > 0 else 'Minus'} von {eur(abs(delta))} ({pct(delta / vorher_wert * 100)}) in {min_} Minuten."]
+    if haupt:
+        z = []
+        for x in haupt:
+            r = f"{x['name']} ({'Short' if x['short'] else 'Long'} {x['hebel']}x) {'+' if x['beitrag'] >= 0 else '−'}{eur(abs(x['beitrag']))}"
+            if x.get("kurs_pct") is not None:
+                r += f", Kurs {pct(x['kurs_pct'])}"
+            if x["art"] == "geschlossen":
+                r += f", geschlossen: {x.get('grund', '')[:60]}"
+            z.append(r)
+        teile.append("Ausgelöst vor allem durch " + "; ".join(z) + ".")
+        if abs(erklaert) < abs(delta) * 0.5:
+            teile.append(f"Diese Positionen erklären davon nur {eur(abs(erklaert))}. Der Rest kommt vermutlich von nachgelieferten "
+                         "Börsenkursen (Aktien werden nur zu Handelszeiten aktualisiert), Gebühren oder Trades ohne Vergleichswert.")
+        x = haupt[0]
+        if x.get("kurs_pct") is not None and (x.get("hebel") or 1) >= 5:
+            teile.append(f"Der Hebel {x['hebel']}x verstärkt: {pct(x['kurs_pct'])} Kursbewegung wirken wie {pct(x['kurs_pct'] * x['hebel'] * (-1 if x['short'] else 1))} auf den Einsatz.")
+    else:
+        teile.append("Keine einzelne Position erklärt die Bewegung. Vermutlich nachgelieferte Börsenkurse, Gebühren oder Trades ohne Vergleichswert.")
+    if news:
+        teile.append("Passende Nachrichten laut KI-Bewertung: " + " ".join(f"{n['name']}: {n['grund'].rstrip('.')}." for n in news[:2]))
+    elif N.get("stimmung_grund"):
+        teile.append(f"Keine eigene Meldung zu den Werten gefunden. Allgemeine Lage: {str(N['stimmung_grund']).rstrip('.')}.")
+    else:
+        teile.append("Keine passende Nachricht gefunden, vermutlich eine normale Marktbewegung.")
+    return {"ts": jetzt, "von": vorher_ts, "delta": round(delta, 2), "pct": round(delta / vorher_wert * 100, 2),
+            "text": " ".join(teile), "treiber": haupt, "news": news[:2]}
 
 
 def stufe_laden(pfad):
@@ -415,6 +529,9 @@ def main():
         if p["s"] not in WERTE:
             WERTE[p["s"]] = (p.get("name", p["s"]), p.get("klasse", "aktie"))
     L = limit_laden(sys.argv[3] if len(sys.argv) > 3 else "einstellungen.json")
+    vorher_ts = st["verlauf"][-1][0] if st.get("verlauf") else None
+    vorher_wert = st["verlauf"][-1][1] if st.get("verlauf") else None
+    pv, pk = st.get("pos_werte") or {}, st.get("pos_kurse") or {}
     m, fehler = marktdaten(jetzt)
     meld = pruefen(st, m, jetzt)
     lg = limit_lage(st, L, jetzt)
@@ -448,7 +565,22 @@ def main():
         meld += ki_handeln(st, m, jetzt, ent, erlaubt=not lg["pause"], rest=lg["rest_trades"], pause_grund=lg["grund"])
     lg = limit_lage(st, L, jetzt)
     st["limit"] = {"einstellung": L, **lg}
-    gesamt = st["bargeld"] + sum(wert(p, m[p["s"]]["preis"]) if p["s"] in m else p["einsatz"] for p in st["positionen"])
+    try:
+        meld += gewinn_sichern(st, m, L, jetzt)
+    except Exception as e:
+        fehler.append(f"Gewinn sichern: {e}")
+    # Vermögen = Depot + gesicherter Gewinn (so bleibt die Kurve beim Sichern gleich)
+    gesamt = st["bargeld"] + st.get("gesichert", 0) + sum(wert(p, m[p["s"]]["preis"]) if p["s"] in m else p["einsatz"] for p in st["positionen"])
+    try:
+        sw = schwankung_erklaeren(st, m, jetzt, vorher_ts, vorher_wert, gesamt, pv, pk) if vorher_wert else None
+        if sw:
+            st["schwankungen"] = (st.get("schwankungen") or [])[-59:] + [sw]
+            meld.append("Starke Schwankung: " + sw["text"])
+    except Exception as e:
+        fehler.append(f"Schwankung: {e}")
+    # Werte der Positionen für den Vergleich im nächsten Lauf merken
+    st["pos_werte"] = {p["s"]: round(wert(p, m[p["s"]]["preis"]), 4) for p in st["positionen"] if p["s"] in m}
+    st["pos_kurse"] = {p["s"]: m[p["s"]]["preis"] for p in st["positionen"] if p["s"] in m}
     st["verlauf"].append([jetzt, round(gesamt, 2)])
     st["verlauf"] = st["verlauf"][-3000:]
     st["trades"] = st["trades"][-300:]
