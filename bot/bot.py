@@ -13,7 +13,9 @@ anhand der 1-Minuten-Kerzen seit dem letzten Lauf, eröffnet höchstens eine neu
 Position und schreibt den Stand zurück.
 """
 import json
+import re
 import sys
+from datetime import datetime, timedelta, timezone
 import news as newsmodul
 import time
 import urllib.request
@@ -41,6 +43,72 @@ MEINE = set()  # Symbole aus meine_werte.json
 REGELN = {"startkapital": 1000.0, "einsatz": 150.0, "max_positionen": 4, "gebuehr": 1.0,
           "schluss_vor_boersenende_min": 10, "entscheidet": "KI", "stufe": newsmodul.STANDARD_STUFE,
           "grenzen": newsmodul.STUFEN[newsmodul.STANDARD_STUFE], "stufen": newsmodul.STUFEN}
+
+
+LIMIT_STANDARD = {"zeit_an": False, "von": "09:00", "bis": "12:00", "max_trades": 0, "stopp_gewinne": 0,
+                  "tagesziel": 0.0, "verlustgrenze": 0.0, "schliessen": False}
+
+
+def limit_laden(pfad):
+    """Handelszeit und Tageslimits aus einstellungen.json ("limit"), von der App gesetzt. 0 heißt: Regel aus."""
+    try:
+        roh = json.loads(Path(pfad).read_text()).get("limit") or {}
+    except Exception:
+        roh = {}
+    L = dict(LIMIT_STANDARD)
+    if isinstance(roh, dict):
+        L["zeit_an"], L["schliessen"] = bool(roh.get("zeit_an")), bool(roh.get("schliessen"))
+        for k in ("von", "bis"):
+            if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(roh.get(k, ""))):
+                L[k] = roh[k]
+        for k, hi in (("max_trades", 50), ("stopp_gewinne", 20)):
+            try:
+                L[k] = max(0, min(hi, int(roh.get(k) or 0)))
+            except (TypeError, ValueError):
+                pass
+        for k in ("tagesziel", "verlustgrenze"):
+            try:
+                L[k] = round(max(0.0, min(10000.0, float(roh.get(k) or 0))), 2)
+            except (TypeError, ValueError):
+                pass
+    return L
+
+
+def berlin(ms):
+    """Uhrzeit in Deutschland (für die Handelszeit des Nutzers)."""
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.fromtimestamp(ms / 1000, ZoneInfo("Europe/Berlin"))
+    except Exception:
+        return datetime.fromtimestamp(ms / 1000, timezone(timedelta(hours=1)))
+
+
+def limit_lage(st, L, jetzt):
+    """Wie steht der Tag? Gibt Pause-Grund (oder None), heutige Zahlen und ob die Handelszeit gerade läuft."""
+    t = berlin(jetzt)
+    tagbeginn = int(t.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
+    heute = [x for x in st.get("trades", []) if x.get("ts", 0) >= tagbeginn]
+    zu = [x for x in heute if x.get("aktion") == "Geschlossen"]
+    zahlen = {"trades": sum(1 for x in heute if x.get("aktion") == "Eröffnet"), "gewinne": sum(1 for x in zu if x.get("ergebnis", 0) > 0),
+              "ergebnis": round(sum(x.get("ergebnis", 0) for x in zu), 2)}
+    hm = t.strftime("%H:%M")
+    im_fenster = True
+    if L["zeit_an"]:
+        im_fenster = (L["von"] <= hm < L["bis"]) if L["von"] <= L["bis"] else (hm >= L["von"] or hm < L["bis"])
+    grund, art = None, None
+    if not im_fenster:
+        grund, art = f"außerhalb deiner Handelszeit ({L['von']} bis {L['bis']} Uhr)", "zeit"
+    elif L["max_trades"] and zahlen["trades"] >= L["max_trades"]:
+        grund, art = f"Tageslimit erreicht: {zahlen['trades']} von {L['max_trades']} Trades", "limit"
+    elif L["stopp_gewinne"] and zahlen["gewinne"] >= L["stopp_gewinne"]:
+        grund, art = f"Schluss für heute nach {zahlen['gewinne']} erfolgreichen Trade{'s' if zahlen['gewinne'] != 1 else ''}", "limit"
+    elif L["tagesziel"] and zahlen["ergebnis"] >= L["tagesziel"]:
+        grund, art = f"Tagesziel erreicht: {eur(zahlen['ergebnis'])} (Ziel {eur(L['tagesziel'])})", "limit"
+    elif L["verlustgrenze"] and zahlen["ergebnis"] <= -L["verlustgrenze"]:
+        grund, art = f"Verlustgrenze erreicht: {eur(zahlen['ergebnis'])} (Grenze −{eur(L['verlustgrenze'])})", "limit"
+    rest = None if not L["max_trades"] else max(0, L["max_trades"] - zahlen["trades"])
+    return {"pause": bool(grund), "grund": grund or "", "art": art or "", "heute": zahlen, "im_fenster": im_fenster,
+            "rest_trades": rest, "uhrzeit": hm}
 
 
 def stufe_laden(pfad):
@@ -264,8 +332,9 @@ def zahl_in(v, lo, hi, standard):
         return standard
 
 
-def ki_handeln(st, m, jetzt, ent):
-    """Setzt die KI-Entscheidung um: erst schließen, dann eröffnen. Gibt Meldungen zurück."""
+def ki_handeln(st, m, jetzt, ent, erlaubt=True, rest=None, pause_grund=""):
+    """Setzt die KI-Entscheidung um: erst schließen, dann eröffnen. Gibt Meldungen zurück.
+    erlaubt=False: Pause durch Handelszeit oder Tageslimit, nur Schließen. rest: so viele Trades sind heute noch erlaubt."""
     R, G = REGELN, REGELN["grenzen"]
     if ent is None:
         if st.get("news", {}).get("quelle", "").startswith("KI"):
@@ -281,7 +350,15 @@ def ki_handeln(st, m, jetzt, ent):
         e = schliessen(st, p, d["preis"], f"KI: {str(z.get('grund', ''))[:120]}", jetzt)
         meld.append(f"{name(p['s'])} auf KI-Entscheidung geschlossen: {eur(e)}. Grund: {str(z.get('grund', ''))[:120]}")
         ev("verkauf", f"{name(p['s'])} verkauft", f"KI-Entscheidung · {eur(e)}", z.get("grund", ""))
-    for o in ent.get("eroeffnen", []):
+    ideen = ent.get("eroeffnen", []) if erlaubt else []
+    if not erlaubt and ent.get("eroeffnen"):
+        meld.append(f"KI-Ideen für neue Trades nicht umgesetzt: Pause, {pause_grund}.")
+        ev("info", "Pause: keine neuen Trades", pause_grund)
+    for o in ideen:
+        if rest is not None and rest <= 0:
+            meld.append("Weitere KI-Ideen übersprungen: dein Tageslimit für Trades ist erreicht.")
+            ev("info", "Tageslimit erreicht", "Weitere KI-Ideen übersprungen")
+            break
         sym = str(o.get("symbol", "")).upper()
         s = next((x for x in m if x.upper() == sym), None)
         if not s or any(p["s"] == s for p in st["positionen"]):
@@ -308,6 +385,8 @@ def ki_handeln(st, m, jetzt, ent):
         p["liq"] = liq_preis(p)
         st["bargeld"] -= R["einsatz"] + R["gebuehr"]
         st["positionen"].append(p)
+        if rest is not None:
+            rest -= 1
         st["trades"].append({"ts": jetzt, "s": s, "aktion": "Eröffnet", "short": short, "hebel": h, "kurs": preis, "einsatz": R["einsatz"],
                              "betrag": R["einsatz"], "gebuehr": R["gebuehr"], "grund": grund})
         richtung = "Short (Wette auf fallende Kurse)" if short else "Long (Wette auf steigende Kurse)"
@@ -335,14 +414,40 @@ def main():
     for p in st["positionen"]:  # offene Positionen weiter verfolgen, auch wenn der Wert entfernt wurde
         if p["s"] not in WERTE:
             WERTE[p["s"]] = (p.get("name", p["s"]), p.get("klasse", "aktie"))
+    L = limit_laden(sys.argv[3] if len(sys.argv) > 3 else "einstellungen.json")
     m, fehler = marktdaten(jetzt)
     meld = pruefen(st, m, jetzt)
+    lg = limit_lage(st, L, jetzt)
+    # Ende der Handelszeit: auf Wunsch alles schließen, was gerade handelbar ist
+    if lg["art"] == "zeit" and L["schliessen"]:
+        for p in list(st["positionen"]):
+            d = m.get(p["s"])
+            if d and (d["klasse"] == "krypto" or d["offen"]):
+                e = schliessen(st, p, d["preis"], "Handelszeit vorbei", jetzt)
+                meld.append(f"{name(p['s'])} geschlossen, weil deine Handelszeit vorbei ist: {eur(e)}.")
+                ev("schluss", f"{name(p['s'])} geschlossen", f"Handelszeit vorbei · {eur(e)}")
+        lg = limit_lage(st, L, jetzt)
     ent = None
-    try:
-        ent = newsmodul.aktualisieren(st, {s: WERTE[s] for s in m}, jetzt, lage_text(st, m, jetzt), bool(st["positionen"]), G)
-    except Exception as e:
-        fehler.append(f"News: {e}")
-    meld += ki_handeln(st, m, jetzt, ent)
+    if lg["pause"] and not st["positionen"]:
+        # Pause und nichts offen: die KI gar nicht erst fragen (spart Kosten)
+        meld.append(f"Pause: {lg['grund']}. Ich eröffne nichts Neues.")
+        ev("info", "Pause", lg["grund"])
+    else:
+        lage = lage_text(st, m, jetzt)
+        G_lauf = G
+        if lg["pause"]:
+            lage += (f"\nWICHTIG: Neue Positionen sind gerade gesperrt ({lg['grund']}). "
+                     "Entscheide nur, ob offene Positionen geschlossen werden sollen. eroeffnen bleibt leer.")
+            G_lauf = {**G, "pflicht": False}
+        elif lg["rest_trades"] is not None:
+            lage += f"\nTageslimit des Nutzers: heute noch höchstens {lg['rest_trades']} neue Trade(s)."
+        try:
+            ent = newsmodul.aktualisieren(st, {s: WERTE[s] for s in m}, jetzt, lage, bool(st["positionen"]), G_lauf)
+        except Exception as e:
+            fehler.append(f"News: {e}")
+        meld += ki_handeln(st, m, jetzt, ent, erlaubt=not lg["pause"], rest=lg["rest_trades"], pause_grund=lg["grund"])
+    lg = limit_lage(st, L, jetzt)
+    st["limit"] = {"einstellung": L, **lg}
     gesamt = st["bargeld"] + sum(wert(p, m[p["s"]]["preis"]) if p["s"] in m else p["einsatz"] for p in st["positionen"])
     st["verlauf"].append([jetzt, round(gesamt, 2)])
     st["verlauf"] = st["verlauf"][-3000:]
