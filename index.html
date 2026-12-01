@@ -90,7 +90,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 html.ans .ans-gr{display:block;position:absolute;right:-6px;bottom:-6px;width:26px;height:26px;cursor:nwse-resize;touch-action:none;z-index:3;border-radius:8px;background:var(--s2)}
 html.ans .ans-gr::after{content:"";position:absolute;right:7px;bottom:7px;width:10px;height:10px;border-right:2.5px solid var(--ink2);border-bottom:2.5px solid var(--ink2);border-radius:0 0 3px 0}
 html.ans .spalten.n1 .ans-gr{cursor:ns-resize}
-html.ans .panel.fest>.ans-kopf{position:sticky;top:0;z-index:2}
+html.ans .panel.fest{overflow:hidden}
+html.ans .panel.fest .ans-gr{right:0;bottom:0}
 .groesse-info{position:fixed;z-index:61;background:var(--ink);color:var(--bg);font-size:12px;font-weight:700;padding:4px 8px;border-radius:8px;pointer-events:none}
 html.ans .panel{outline:1.5px dashed var(--line);outline-offset:6px;border-radius:12px;margin:14px 0 18px;padding-top:2px}
 html.ans .panel>*:not(.ans-kopf):not(.ans-gr){pointer-events:none;opacity:.55}
@@ -139,6 +140,27 @@ h2 small{color:var(--mute);font-size:13px;font-weight:500;margin-left:6px}
 .chips button{flex:none;padding:8px 16px;border-radius:99px;background:var(--s1);font-size:15px;font-weight:700;color:var(--ink2)}
 .chips button.on{background:var(--ink);color:var(--bg)}
 .risiko{margin-top:8px}.risiko button{cursor:pointer;border:0;font-family:inherit}.risiko button.wartet{outline:2px dashed var(--mute);outline-offset:2px}
+.zeit-status{background:var(--s1);border-radius:14px;padding:12px 14px;margin:10px 0 0;font-size:15px}
+.zeit-status small{display:block;color:var(--mute);font-size:12px;margin-top:3px}
+.zeit-vorlagen{margin:12px 0 0}.zeit-vorlagen button{font-size:13px;padding:7px 13px}
+.zeit-form{display:grid;gap:9px;margin:12px 0 0;font-size:14px;color:var(--ink2)}
+.zeit-form .zr{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.zeit-form input[type=number],.zeit-form input[type=time]{background:var(--s1);color:var(--ink);border:0;border-radius:8px;padding:6px 8px;font:inherit;font-weight:600}
+.zeit-form input[type=number]{width:72px}
+.zeit-form input[type=checkbox]{width:18px;height:18px;accent-color:var(--up)}
+.zeit-form.ohne-zeit .zeit-fenster{opacity:.4}
+.zeit-ok{background:var(--ink);color:var(--bg);font-weight:700;padding:8px 16px;border-radius:10px}
+#zeit-hinweis{color:var(--mute);font-size:12px}
+/* Depot-Kurve abfahren (wie bei Trade Republic): Linie, Punkt, Datum und Uhrzeit */
+.chart{touch-action:pan-y;cursor:crosshair}
+.scrub-linie,.scrub-punkt,.scrub-info{position:absolute;display:none;pointer-events:none}
+.chart.scrub .scrub-linie,.chart.scrub .scrub-punkt,.chart.scrub .scrub-info{display:block}
+.scrub-linie{top:0;bottom:0;width:1px;background:var(--ink2);opacity:.6}
+.scrub-punkt{width:11px;height:11px;border-radius:50%;background:var(--ink);border:2px solid var(--bg);transform:translate(-50%,-50%)}
+.scrub-info{top:-2px;transform:translateX(-50%);background:var(--s2);color:var(--ink);font-size:12px;font-weight:600;padding:3px 8px;border-radius:8px;white-space:nowrap}
+.hl{position:absolute;pointer-events:none;font-size:11px;font-weight:600;color:var(--mute);white-space:nowrap;transform:translateX(-50%)}
+.hl i{display:block;width:5px;height:5px;border-radius:50%;background:var(--mute);margin:2px auto}
+.chart.scrub .hl{display:none}
 .risiko-info{color:var(--ink2);font-size:14px;margin:8px 0 0}.risiko-info small{display:block;color:var(--mute);font-size:12px;margin-top:4px}
 .markt-info{color:var(--mute);font-size:13px;margin:8px 0 2px;display:flex;align-items:center;gap:7px}
 .markt-info i{width:7px;height:7px;border-radius:50%;background:var(--mute)}.markt-info i.auf{background:var(--up)}
@@ -252,6 +274,22 @@ html.mac-app.vollbild .ueber .kopf{padding-top:14px}
   <div class="chips risiko" id="risiko"><button data-s="vorsichtig">Vorsichtig</button><button data-s="ausgewogen">Ausgewogen</button><button data-s="mutig">Mutig</button><button data-s="extrem">Extrem</button></div>
   <p class="risiko-info" id="risiko-info"></p>
   </section>
+  <section class="panel" data-p="zeit" data-name="Handelszeit">
+  <h2>Handelszeit &amp; Tageslimits</h2>
+  <div class="zeit-status" id="zeit-status"></div>
+  <div class="chips zeit-vorlagen" id="zeit-vorlagen"><button data-v="day" title="9 bis 12 Uhr, Schluss nach dem ersten Gewinn-Trade, höchstens 3 Trades, aufhören bei 50 € Verlust, am Ende alles schließen">Day-Trader</button><button data-v="budget" title="Höchstens 5 Trades, aufhören bei +50 € oder −30 € am Tag">Kleines Tagesbudget</button><button data-v="aus">Kein Limit</button></div>
+  <form class="zeit-form" id="zeit-form" autocomplete="off">
+    <label class="zr"><input type="checkbox" name="zeit_an"> Nur zu festen Zeiten handeln</label>
+    <div class="zr zeit-fenster" id="zeit-fenster">von <input type="time" name="von" value="09:00" required> bis <input type="time" name="bis" value="12:00" required> Uhr</div>
+    <label class="zr zeit-fenster"><input type="checkbox" name="schliessen"> Am Ende der Handelszeit alle Positionen schließen</label>
+    <label class="zr">Höchstens <input type="number" name="max_trades" min="0" max="50" step="1" placeholder="–"> Trades am Tag</label>
+    <label class="zr">Schluss nach <input type="number" name="stopp_gewinne" min="0" max="20" step="1" placeholder="–"> erfolgreichen Trades</label>
+    <label class="zr">Schluss bei Tagesgewinn ab <input type="number" name="tagesziel" min="0" max="10000" step="1" placeholder="–"> €</label>
+    <label class="zr">Schluss bei Tagesverlust ab <input type="number" name="verlustgrenze" min="0" max="10000" step="1" placeholder="–"> €</label>
+    <div class="zr"><button type="submit" class="zeit-ok">Speichern</button><small id="zeit-hinweis"></small></div>
+  </form>
+  <p class="risiko-info"><small>Leeres Feld heißt: diese Regel ist aus. Ist eine Grenze erreicht, eröffnet der Bot bis zum nächsten Tag nichts Neues, offene Positionen laufen mit Stop-Loss und Take-Profit weiter. Zeiten gelten in deutscher Zeit.</small></p>
+  </section>
   <section class="panel" data-p="positionen" data-name="Offene Positionen">
   <h2>Offene Positionen</h2>
   <div id="pos"></div>
@@ -354,8 +392,10 @@ async function kurvenLaden(){
   }));
   render();
 }
-function linie(werte, start){
-  const box = $("chart");
+let CH = null, SCRUB = null;
+function linie(punkte, start){
+  const box = $("chart"), werte = punkte.map(p => p[1]);
+  CH = null;
   if (werte.length < 2){box.innerHTML = `<svg viewBox="0 0 1000 180" preserveAspectRatio="none"><line x1="0" x2="1000" y1="110" y2="110" stroke="var(--mute)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><div class="leer">Die Kurve füllt sich mit jedem Lauf des Bots</div>`; return;}
   const W = 1000, H = 180, pad = 14; let lo = Math.min(...werte, start), hi = Math.max(...werte, start); if (hi - lo < 1){hi += .5; lo -= .5;}
   const X = i => i / (werte.length - 1) * W, Y = v => pad + (hi - v) / (hi - lo) * (H - 2 * pad);
@@ -363,8 +403,49 @@ function linie(werte, start){
   const f = werte[werte.length - 1] >= start ? "var(--up)" : "var(--down)";
   box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="gf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${f}" stop-opacity=".25"/><stop offset="1" stop-color="${f}" stop-opacity="0"/></linearGradient></defs>
   <line x1="0" x2="${W}" y1="${Y(start)}" y2="${Y(start)}" stroke="var(--mute)" stroke-opacity=".5" stroke-dasharray="2 5" vector-effect="non-scaling-stroke"/>
-  <polygon points="0,${H} ${pts} ${W},${H}" fill="url(#gf)"/><polyline points="${pts}" fill="none" stroke="${f}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+  <polygon points="0,${H} ${pts} ${W},${H}" fill="url(#gf)"/><polyline points="${pts}" fill="none" stroke="${f}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`
+    + hochTief(punkte, X, Y, W, H) + `<div class="scrub-linie"></div><div class="scrub-punkt"></div><div class="scrub-info"></div>`;
+  CH = {punkte, X, Y, W, H};
+  if (SCRUB) scrubZeigen(SCRUB.x);
 }
+const zeitpunkt = ts => new Date(ts).toLocaleString("de-DE", {weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"});
+function hochTief(punkte, X, Y, W, H){
+  // Höchst- und Tiefstand im gewählten Zeitraum markieren
+  let ih = 0, it = 0;
+  punkte.forEach((p, i) => { if (p[1] > punkte[ih][1]) ih = i; if (p[1] < punkte[it][1]) it = i; });
+  if (ih === it) return "";
+  const lab = (i, oben) => {
+    const l = Math.min(92, Math.max(8, X(i) / W * 100)), t = Y(punkte[i][1]) / H * 100;
+    const txt = `${oben ? "Hoch" : "Tief"} ${eur(punkte[i][1])} · ${zeitpunkt(punkte[i][0])}`;
+    return oben ? `<div class="hl" style="left:${l}%;bottom:${100 - t}%">${esc(txt)}<i></i></div>`
+                : `<div class="hl" style="left:${l}%;top:${t}%"><i></i>${esc(txt)}</div>`;
+  };
+  return lab(ih, true) + lab(it, false);
+}
+function scrubZeigen(x){
+  const box = $("chart");
+  if (!CH || !ST) return;
+  const r = box.getBoundingClientRect(), n = CH.punkte.length;
+  const f = Math.max(0, Math.min(1, (x - r.left) / r.width)), i = Math.round(f * (n - 1));
+  const [ts, v] = CH.punkte[i], links = CH.X(i) / CH.W * 100, oben = CH.Y(v) / CH.H * 100;
+  box.classList.add("scrub");
+  box.querySelector(".scrub-linie").style.left = links + "%";
+  Object.assign(box.querySelector(".scrub-punkt").style, {left: links + "%", top: oben + "%"});
+  const info = box.querySelector(".scrub-info"); info.textContent = zeitpunkt(ts);
+  info.style.left = Math.min(88, Math.max(12, links)) + "%";
+  const basis = CH.punkte[0][1], d = v - basis;
+  $("wert").textContent = eur(v);
+  $("chg").innerHTML = `<span class="${ud(d)}">${pf(d)} ${eur(Math.abs(d))} (${pct(d / basis * 100)})</span><small>${esc(zeitpunkt(ts))} · seit Beginn des Zeitraums</small>`;
+}
+function scrubEnde(){ if (!SCRUB) return; SCRUB = null; $("chart").classList.remove("scrub"); render(); }
+(() => {
+  const box = $("chart");
+  box.addEventListener("pointerdown", e => { if (document.documentElement.classList.contains("ans")) return; SCRUB = {x: e.clientX}; scrubZeigen(e.clientX); });
+  box.addEventListener("pointermove", e => { if (document.documentElement.classList.contains("ans")) return; if (e.pointerType === "mouse" || SCRUB){ SCRUB = {x: e.clientX}; scrubZeigen(e.clientX); } });
+  box.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") scrubEnde(); });
+  box.addEventListener("pointerup", e => { if (e.pointerType !== "mouse") scrubEnde(); });
+  box.addEventListener("pointercancel", scrubEnde);
+})();
 function spark(a){
   if (!a || a.length < 2) return '<svg class="spark"></svg>';
   const lo = Math.min(...a), hi = Math.max(...a), f = a[a.length - 1] >= a[0] ? "var(--up)" : "var(--down)";
@@ -395,7 +476,7 @@ function render(){
   $("wert").textContent = eur(gesamt);
   $("chg").innerHTML = `<span class="${ud(g)}">${pf(g)} ${eur(Math.abs(g))} (${pct(g / ST.start * 100)})</span><small>seit Start am ${new Date(ST.beginn).toLocaleDateString("de-DE")}</small>`;
   const ab = rng ? Date.now() - rng * 60000 : 0;
-  linie(ST.verlauf.filter(v => v[0] >= ab).map(v => v[1]).concat(pos.length ? [gesamt] : []), ST.start);
+  linie(ST.verlauf.filter(v => v[0] >= ab).concat(pos.length ? [[Date.now(), gesamt]] : []), ST.start);
   renderEreignisse();
   fxPruefen();
   $("notiz-zeit").textContent = `Bot · ${tagUhr(ST.aktualisiert)} · Lauf ${ST.laeufe}`;
@@ -414,6 +495,7 @@ function render(){
   renderNews();
   const G = R.grenzen || {};
   renderRisiko();
+  renderLimit();
   $("regeln").innerHTML = `<p>Startkapital ${eur(R.startkapital)} Spielgeld, ${eur(R.gebuehr)} Gebühr pro Order. Risikostufe <b>${esc(G.name || "Ausgewogen")}</b>: ${eur(R.einsatz)} Einsatz pro Trade, höchstens ${R.max_positionen} Positionen gleichzeitig.</p>
   <p><b>Die KI entscheidet:</b> Der Bot liest Welt-, Wirtschafts- und Kryptonews (BBC, Tagesschau, CNBC, CoinDesk) und Meldungen zu jedem Wert (Yahoo Finance). Eine KI (Claude) sieht dazu Kurse, Bargeld und offene Positionen und entscheidet selbst, ob sie kauft (Long) oder auf fallende Kurse setzt (Short), mit welchem Hebel, wo Stop-Loss und Take-Profit liegen, wie lange sie höchstens hält und wann sie wieder verkauft. Nichts zu tun ist erlaubt.</p>
   <p><b>Leitplanken der Stufe:</b> Hebel ${G.hebel_min ?? 1} bis ${G.hebel_max ?? "–"}x, Stop-Loss bis ${zahl(G.sl_max ?? 0)} %, Take-Profit bis ${zahl(G.tp_max ?? 0)} %, Haltedauer ${G.halte_min ?? "–"} Minuten bis ${Math.round((G.halte_max ?? 0) / 60)} Stunden. Stop-Loss, Take-Profit und Liquidation prüft der Bot selbst Minute für Minute. Aktien und ETFs nur zu Börsenzeiten, vor Börsenschluss wird geschlossen. Ohne KI eröffnet der Bot nichts Neues.</p>`;
@@ -608,6 +690,62 @@ $("risiko").onclick = async e => {
     renderRisiko();
   } catch(e) {$("risiko-info").textContent = "Speichern hat nicht geklappt. Bitte Internetverbindung prüfen und nochmal tippen.";}
 };
+// Handelszeit und Tageslimits: gehen wie die Risikostufe über ntfy an den Bot (werkzeuge/wuensche.py)
+const LKEY = "trading-demo-limit", LFELDER = ["zeit_an", "von", "bis", "max_trades", "stopp_gewinne", "tagesziel", "verlustgrenze", "schliessen"];
+const LSTD = {zeit_an: false, von: "09:00", bis: "12:00", max_trades: 0, stopp_gewinne: 0, tagesziel: 0, verlustgrenze: 0, schliessen: false};
+const VORLAGEN = {
+  day: {zeit_an: true, von: "09:00", bis: "12:00", max_trades: 3, stopp_gewinne: 1, tagesziel: 0, verlustgrenze: 50, schliessen: true},
+  budget: {zeit_an: false, von: "09:00", bis: "12:00", max_trades: 5, stopp_gewinne: 0, tagesziel: 50, verlustgrenze: 30, schliessen: false},
+  aus: {...LSTD}
+};
+let LWUNSCH = (() => {try {return JSON.parse(localStorage.getItem(LKEY)) || null;} catch(e) {return null;}})(), limitDirty = false;
+const limitGleich = (a, b) => LFELDER.every(k => String(a?.[k] ?? "") === String(b?.[k] ?? ""));
+function limitAusForm(){
+  const f = $("zeit-form"), n = (v, hi) => Math.max(0, Math.min(hi, Math.round(+v || 0)));
+  return {zeit_an: f.zeit_an.checked, von: f.von.value || "09:00", bis: f.bis.value || "12:00", max_trades: n(f.max_trades.value, 50),
+          stopp_gewinne: n(f.stopp_gewinne.value, 20), tagesziel: n(f.tagesziel.value, 10000), verlustgrenze: n(f.verlustgrenze.value, 10000), schliessen: f.schliessen.checked};
+}
+function limitInForm(L){
+  const f = $("zeit-form");
+  f.zeit_an.checked = !!L.zeit_an; f.schliessen.checked = !!L.schliessen; f.von.value = L.von || "09:00"; f.bis.value = L.bis || "12:00";
+  for (const k of ["max_trades", "stopp_gewinne", "tagesziel", "verlustgrenze"]) f[k].value = L[k] ? L[k] : "";
+  f.classList.toggle("ohne-zeit", !L.zeit_an);
+}
+function renderLimit(){
+  const lim = ST?.limit, E = lim?.einstellung || LSTD;
+  if (LWUNSCH && (limitGleich(LWUNSCH.L, E) || Date.now() - LWUNSCH.ts > 12 * 3600e3)){LWUNSCH = null; try {localStorage.removeItem(LKEY);} catch(e) {}}
+  if (!limitDirty) limitInForm(LWUNSCH?.L || E);
+  let html;
+  if (!lim) html = "Der Bot zeigt den Stand ab seinem nächsten Lauf.";
+  else {
+    const h = lim.heute || {};
+    html = lim.pause
+      ? `<b class="down">⏸ Pause</b> · ${esc(lim.grund)}${lim.art === "zeit" ? ` · weiter um ${esc(E.von)} Uhr` : " · morgen geht es weiter"}`
+      : `<b class="up">▶ Bot handelt</b>${E.zeit_an ? ` bis ${esc(E.bis)} Uhr` : ""}${lim.rest_trades != null ? ` · heute noch ${lim.rest_trades} Trade${lim.rest_trades === 1 ? "" : "s"}` : ""}`;
+    html += `<small>Heute: ${h.trades || 0} Trades eröffnet, ${h.gewinne || 0} im Plus, Ergebnis ${pf(h.ergebnis || 0)} ${eur(Math.abs(h.ergebnis || 0))} · Stand letzter Lauf ${tagUhr(ST.aktualisiert)}</small>`;
+  }
+  $("zeit-status").innerHTML = html;
+  $("zeit-hinweis").textContent = LWUNSCH ? "Gespeichert. Der Bot übernimmt das bei seinem nächsten Lauf." : limitDirty ? "Noch nicht gespeichert." : "";
+}
+$("zeit-form").addEventListener("input", () => { limitDirty = true; $("zeit-form").classList.toggle("ohne-zeit", !$("zeit-form").zeit_an.checked); renderLimit(); });
+$("zeit-vorlagen").onclick = e => {
+  const b = e.target.closest("[data-v]"); if (!b) return;
+  limitInForm(VORLAGEN[b.dataset.v]); limitDirty = true; renderLimit();
+  $("zeit-hinweis").textContent = "Vorlage eingesetzt. Mit „Speichern“ übernehmen.";
+};
+$("zeit-form").onsubmit = async e => {
+  e.preventDefault();
+  const L = limitAusForm();
+  if (L.zeit_an && L.von === L.bis){ $("zeit-hinweis").textContent = "Von und bis dürfen nicht gleich sein."; return; }
+  $("zeit-hinweis").textContent = "Wird gespeichert …";
+  try {
+    const r = await fetch(`https://ntfy.sh/${KANAL}`, {method: "POST", body: JSON.stringify({aktion: "limit", ...L})});
+    if (!r.ok) throw new Error(r.status);
+    LWUNSCH = {L, ts: Date.now()}; limitDirty = false;
+    try {localStorage.setItem(LKEY, JSON.stringify(LWUNSCH));} catch(e) {}
+    renderLimit();
+  } catch(err) {$("zeit-hinweis").textContent = "Speichern hat nicht geklappt. Bitte Internetverbindung prüfen.";}
+};
 let newsAlle = false;
 function renderNews(){
   const N = ST?.news;
@@ -639,9 +777,9 @@ document.addEventListener("visibilitychange", () => {if (!document.hidden){kurse
 const Ansicht = (() => {
   const KEY = "trading-demo-ansicht";
   const STANDARD = {
-    1: [["depot","kennzahlen","risiko","positionen","maerkte","news","aktivitaet","regeln"]],
-    2: [["depot","kennzahlen","risiko","news","aktivitaet","regeln"],["positionen","maerkte"]],
-    3: [["depot","kennzahlen","risiko"],["positionen","maerkte"],["news","aktivitaet","regeln"]]
+    1: [["depot","kennzahlen","risiko","zeit","positionen","maerkte","news","aktivitaet","regeln"]],
+    2: [["depot","kennzahlen","risiko","zeit","news","aktivitaet","regeln"],["positionen","maerkte"]],
+    3: [["depot","kennzahlen","risiko","zeit"],["positionen","maerkte"],["news","aktivitaet","regeln"]]
   };
   const box = $("spalten"), ablage = $("ablage");
   const P = {}; box.querySelectorAll(".panel").forEach(el => P[el.dataset.p] = el);
@@ -841,13 +979,13 @@ const Ansicht = (() => {
   function abbrechen(){
     if (!zug) return;
     const {el, ph} = zug; zug = null;
-    el.classList.remove("zieht"); el.style.cssText = ""; ph.replaceWith(el);
+    el.classList.remove("zieht"); el.style.cssText = ""; ph.replaceWith(el); groessen();
   }
   const loslassen = e => {
     if (!zug || e.pointerId !== zug.id) return;
     const {el, ph} = zug; zug = null;
     el.classList.remove("zieht"); el.style.cssText = "";
-    ph.replaceWith(el); merken();
+    ph.replaceWith(el); merken(); groessen();
   };
   addEventListener("pointerup", loslassen); addEventListener("pointercancel", loslassen);
 
