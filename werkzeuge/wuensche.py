@@ -12,7 +12,7 @@ Krypto muss bei Coinbase in Euro handelbar sein. Höchstens 40 Werte.
 Außerdem die Risikostufe des Bots ({"aktion": "risiko", "stufe": "vorsichtig"|"ausgewogen"|"mutig"|"extrem"}),
 gespeichert in einstellungen.json. Die letzte Nachricht gewinnt.
 Außerdem Handelszeit und Tageslimits ({"aktion": "limit", "zeit_an", "von", "bis", "max_trades", "stopp_gewinne",
-"tagesziel", "verlustgrenze", "schliessen"}), gespeichert unter "limit". Auch hier gewinnt die letzte Nachricht.
+"tagesziel", "verlustgrenze", "schliessen", "sichern_ab"}), gespeichert unter "limit". Auch hier gewinnt die letzte Nachricht.
 Schreibt meine_werte.json und einstellungen.json nur bei Änderungen und gibt dann 'geaendert=1' in GITHUB_OUTPUT aus.
 """
 import json
@@ -48,6 +48,7 @@ def limit_pruefen(e):
         L["stopp_gewinne"] = max(0, min(20, int(e.get("stopp_gewinne") or 0)))
         L["tagesziel"] = round(max(0.0, min(10000.0, float(e.get("tagesziel") or 0))), 2)
         L["verlustgrenze"] = round(max(0.0, min(10000.0, float(e.get("verlustgrenze") or 0))), 2)
+        L["sichern_ab"] = round(max(0.0, min(1000000.0, float(e.get("sichern_ab") or 0))), 2)
     except (TypeError, ValueError):
         return None
     return L
