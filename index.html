@@ -640,6 +640,17 @@ const Ansicht = (() => {
   const P = {}; box.querySelectorAll(".panel").forEach(el => P[el.dataset.p] = el);
   let cfg = {spalten:"auto", weg:[], lay:{}};
   try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem(KEY)) || {}); } catch(e) {}
+  // gespeicherte Daten prüfen: unbekannte Bereiche und kaputte Einträge fallen weg
+  const bekannt = id => typeof id === "string" && Object.prototype.hasOwnProperty.call(P, id);
+  cfg = (c => {
+    const r = {spalten: ["auto", 1, 2, 3].includes(c.spalten) ? c.spalten : "auto",
+               weg: Array.isArray(c.weg) ? [...new Set(c.weg.filter(bekannt))] : [], lay: {}};
+    if (c.lay && typeof c.lay === "object") for (const k of ["1", "2", "3"]) {
+      const L = c.lay[k];
+      if (Array.isArray(L) && L.every(Array.isArray)) r.lay[k] = L.map(col => [...new Set(col.filter(bekannt))]);
+    }
+    return r;
+  })(cfg && typeof cfg === "object" ? cfg : {});
   const speichern = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch(e) {} };
   const maxN = () => innerWidth >= 1180 ? 3 : innerWidth >= 760 ? 2 : 1;
   const nJetzt = () => cfg.spalten === "auto" ? maxN() : Math.min(+cfg.spalten, maxN());
@@ -665,6 +676,7 @@ const Ansicht = (() => {
     return L;
   }
   function aufbauen(){
+    abbrechen();
     n = nJetzt();
     const L = layout();
     box.className = "spalten n" + n;
@@ -678,10 +690,13 @@ const Ansicht = (() => {
     knoepfe();
   }
   function merken(){
+    const alt = layout();   // vorher merken, wo ausgeblendete Bereiche standen
     cfg.lay[n] = [...box.querySelectorAll(".spalte")].map(sp => [...sp.querySelectorAll(":scope>.panel")].map(el => el.dataset.p));
-    // ausgeblendete Bereiche behalten ihre alte Spalte
-    const alt = layout();
-    cfg.weg.forEach(id => { const i = alt.findIndex(c => c.includes(id)); if (i >= 0 && !cfg.lay[n][i].includes(id)) cfg.lay[n][i].push(id); });
+    // ausgeblendete Bereiche behalten ihre alte Spalte und Position
+    cfg.weg.forEach(id => {
+      const i = alt.findIndex(c => c.includes(id)); if (i < 0 || i >= cfg.lay[n].length || cfg.lay[n][i].includes(id)) return;
+      const pos = alt[i].indexOf(id); cfg.lay[n][i].splice(Math.min(pos, cfg.lay[n][i].length), 0, id);
+    });
     speichern(); knoepfe();
   }
   function knoepfe(){
@@ -697,7 +712,7 @@ const Ansicht = (() => {
       b.disabled = b.dataset.n !== "auto" && +b.dataset.n > maxN();
       b.title = b.disabled ? "Fenster zu schmal für so viele Spalten" : "";
     });
-    $("ans-weg").innerHTML = cfg.weg.map(id => `<button data-p="${id}">+ ${esc(P[id].dataset.name)}</button>`).join("");
+    $("ans-weg").innerHTML = cfg.weg.filter(id => P[id]).map(id => `<button data-p="${id}">+ ${esc(P[id].dataset.name)}</button>`).join("");
     $("ans-weg-z").hidden = !cfg.weg.length;
   }
 
@@ -751,6 +766,11 @@ const Ansicht = (() => {
     // am Rand automatisch scrollen
     if (e.clientY < 90) scrollBy(0, -14); else if (e.clientY > innerHeight - 60) scrollBy(0, 14);
   });
+  function abbrechen(){
+    if (!zug) return;
+    const {el, ph} = zug; zug = null;
+    el.classList.remove("zieht"); el.style.cssText = ""; ph.replaceWith(el);
+  }
   const loslassen = e => {
     if (!zug || e.pointerId !== zug.id) return;
     const {el, ph} = zug; zug = null;
@@ -760,6 +780,7 @@ const Ansicht = (() => {
   addEventListener("pointerup", loslassen); addEventListener("pointercancel", loslassen);
 
   function modus(an){
+    if (!an && zug){ abbrechen(); merken(); }
     document.documentElement.classList.toggle("ans", an);
     $("ansleiste").hidden = !an;
     knoepfe();
