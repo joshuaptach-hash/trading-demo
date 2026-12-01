@@ -117,6 +117,7 @@ html.mac-app .ansleiste{top:64px}
 .card{background:var(--s1);border-radius:14px;padding:12px 14px;min-width:0}
 .card span{display:block;color:var(--mute);font-size:12px;font-weight:500}
 .card b{font-size:16px;font-weight:600}
+.card.voll{grid-column:1 / -1}.card small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
 h2{font-size:20px;font-weight:700;margin:28px 0 4px;letter-spacing:-.01em}
 h2 small{color:var(--mute);font-size:13px;font-weight:500;margin-left:6px}
 .row{display:flex;align-items:center;gap:14px;padding:12px 0}
@@ -146,7 +147,8 @@ h2 small{color:var(--mute);font-size:13px;font-weight:500;margin-left:6px}
 .zeit-form{display:grid;gap:9px;margin:12px 0 0;font-size:14px;color:var(--ink2)}
 .zeit-form .zr{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .zeit-form input[type=number],.zeit-form input[type=time]{background:var(--s1);color:var(--ink);border:0;border-radius:8px;padding:6px 8px;font:inherit;font-weight:600}
-.zeit-form input[type=number]{width:72px}
+.zeit-form input[type=number]{width:72px}.zeit-form input.breit{width:96px}
+.zeit-erkl{color:var(--mute);font-size:12px;margin-top:-4px}
 .zeit-form input[type=checkbox]{width:18px;height:18px;accent-color:var(--up)}
 .zeit-form.ohne-zeit .zeit-fenster{opacity:.4}
 .zeit-ok{background:var(--ink);color:var(--bg);font-weight:700;padding:8px 16px;border-radius:10px}
@@ -161,6 +163,15 @@ h2 small{color:var(--mute);font-size:13px;font-weight:500;margin-left:6px}
 .hl{position:absolute;pointer-events:none;font-size:11px;font-weight:600;color:var(--mute);white-space:nowrap;transform:translateX(-50%)}
 .hl i{display:block;width:5px;height:5px;border-radius:50%;background:var(--mute);margin:2px auto}
 .chart.scrub .hl{display:none}
+/* Starke Schwankungen: Blitz in der Kurve, Notiz des Bots darunter */
+.sw-mark{position:absolute;transform:translate(-50%,-50%);width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;pointer-events:none;border:2px solid var(--bg)}
+.sw-mark.minus{background:var(--down);color:#fff}.sw-mark.plus{background:var(--up);color:#06210f}
+.sw-mark.aktiv{transform:translate(-50%,-50%) scale(1.3)}
+.sw-notiz{background:var(--s1);border-radius:14px;padding:12px 14px;margin:10px 0 0;font-size:14px;color:var(--ink2);position:relative}
+.sw-notiz b{display:block;color:var(--ink);font-size:14px;margin-bottom:4px;padding-right:24px}
+.sw-notiz small{display:block;color:var(--mute);font-size:12px;margin-top:6px}
+.sw-notiz .zu{position:absolute;right:8px;top:6px;font-size:18px;color:var(--mute);padding:2px 6px}
+.sw-hinweis{color:var(--mute);font-size:12px;margin:6px 0 0}
 .risiko-info{color:var(--ink2);font-size:14px;margin:8px 0 0}.risiko-info small{display:block;color:var(--mute);font-size:12px;margin-top:4px}
 .markt-info{color:var(--mute);font-size:13px;margin:8px 0 2px;display:flex;align-items:center;gap:7px}
 .markt-info i{width:7px;height:7px;border-radius:50%;background:var(--mute)}.markt-info i.auf{background:var(--up)}
@@ -263,6 +274,7 @@ html.mac-app.vollbild .ueber .kopf{padding-top:14px}
   <div class="big" id="wert">–</div>
   <div class="chg" id="chg"></div>
   <div class="chart" id="chart"></div>
+  <div class="sw-notiz" id="sw-notiz" hidden></div>
   <div class="rng" id="rng"><button data-r="360">6 Std</button><button data-r="1440" class="on">1 Tag</button><button data-r="10080">1 Woche</button><button data-r="0">Alles</button></div>
   <div class="notiz"><span class="ic">BOT</span><div><small id="notiz-zeit">Bot</small><div id="notiz">Stand wird geladen …</div></div></div>
   </section>
@@ -275,7 +287,7 @@ html.mac-app.vollbild .ueber .kopf{padding-top:14px}
   <p class="risiko-info" id="risiko-info"></p>
   </section>
   <section class="panel" data-p="zeit" data-name="Handelszeit">
-  <h2>Handelszeit &amp; Tageslimits</h2>
+  <h2>Handelszeit, Limits &amp; Gewinn sichern</h2>
   <div class="zeit-status" id="zeit-status"></div>
   <div class="chips zeit-vorlagen" id="zeit-vorlagen"><button data-v="day" title="9 bis 12 Uhr, Schluss nach dem ersten Gewinn-Trade, höchstens 3 Trades, aufhören bei 50 € Verlust, am Ende alles schließen">Day-Trader</button><button data-v="budget" title="Höchstens 5 Trades, aufhören bei +50 € oder −30 € am Tag">Kleines Tagesbudget</button><button data-v="aus">Kein Limit</button></div>
   <form class="zeit-form" id="zeit-form" autocomplete="off">
@@ -286,6 +298,8 @@ html.mac-app.vollbild .ueber .kopf{padding-top:14px}
     <label class="zr">Schluss nach <input type="number" name="stopp_gewinne" min="0" max="20" step="1" placeholder="–"> erfolgreichen Trades</label>
     <label class="zr">Schluss bei Tagesgewinn ab <input type="number" name="tagesziel" min="0" max="10000" step="1" placeholder="–"> €</label>
     <label class="zr">Schluss bei Tagesverlust ab <input type="number" name="verlustgrenze" min="0" max="10000" step="1" placeholder="–"> €</label>
+    <label class="zr">Gewinn sichern, wenn das Depot <input type="number" name="sichern_ab" min="0" max="1000000" step="10" placeholder="–" class="breit"> € erreicht</label>
+    <small class="zeit-erkl" id="sichern-erkl"></small>
     <div class="zr"><button type="submit" class="zeit-ok">Speichern</button><small id="zeit-hinweis"></small></div>
   </form>
   <p class="risiko-info"><small>Leeres Feld heißt: diese Regel ist aus. Ist eine Grenze erreicht, eröffnet der Bot bis zum nächsten Tag nichts Neues, offene Positionen laufen mit Stop-Loss und Take-Profit weiter. Zeiten gelten in deutscher Zeit.</small></p>
@@ -392,7 +406,7 @@ async function kurvenLaden(){
   }));
   render();
 }
-let CH = null, SCRUB = null;
+let CH = null, SCRUB = null, SCRUB_MAUS = false;
 function linie(punkte, start){
   const box = $("chart"), werte = punkte.map(p => p[1]);
   CH = null;
@@ -405,7 +419,17 @@ function linie(punkte, start){
   <line x1="0" x2="${W}" y1="${Y(start)}" y2="${Y(start)}" stroke="var(--mute)" stroke-opacity=".5" stroke-dasharray="2 5" vector-effect="non-scaling-stroke"/>
   <polygon points="0,${H} ${pts} ${W},${H}" fill="url(#gf)"/><polyline points="${pts}" fill="none" stroke="${f}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`
     + hochTief(punkte, X, Y, W, H) + `<div class="scrub-linie"></div><div class="scrub-punkt"></div><div class="scrub-info"></div>`;
-  CH = {punkte, X, Y, W, H};
+  // Starke Schwankungen im Zeitraum als Blitz markieren (Notiz des Bots beim Abfahren)
+  const marks = {};
+  (ST?.schwankungen || []).forEach(sw => {
+    if (!sw || sw.ts < punkte[0][0] - 60000) return;
+    let i = 0, best = Infinity; punkte.forEach((p, k) => { const d = Math.abs(p[0] - sw.ts); if (d < best){ best = d; i = k; } });
+    if (best > 6 * 3600e3) return;
+    marks[i] = sw;
+    box.insertAdjacentHTML("beforeend", `<div class="sw-mark ${sw.delta < 0 ? "minus" : "plus"}" data-i="${i}" style="left:${X(i) / W * 100}%;top:${Y(punkte[i][1]) / H * 100}%">⚡</div>`);
+  });
+  CH = {punkte, X, Y, W, H, marks};
+  swHinweis();
   if (SCRUB) scrubZeigen(SCRUB.x);
 }
 const zeitpunkt = ts => new Date(ts).toLocaleString("de-DE", {weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"});
@@ -422,12 +446,32 @@ function hochTief(punkte, X, Y, W, H){
   };
   return lab(ih, true) + lab(it, false);
 }
+function swNotiz(sw){
+  const el = $("sw-notiz");
+  if (!sw){ el.hidden = true; return; }
+  const n = (sw.news || []).filter(x => x.titel).map(x => `${esc(x.name)}: „${esc(x.titel)}“`).join(" · ");
+  el.innerHTML = `<button class="zu" aria-label="Notiz schließen">×</button><b>⚡ Starke Schwankung · ${esc(zeitpunkt(sw.ts))} · ${sw.delta < 0 ? "−" : "+"}${eur(Math.abs(sw.delta))}</b>${esc(sw.text)}${n ? `<small>Meldungen: ${n}</small>` : ""}<small>Einschätzung des Bots aus Positionen und Nachrichten, keine Gewissheit.</small>`;
+  el.hidden = false;
+}
+function swHinweis(){
+  // kleiner Hinweis unter der Kurve, wenn es im Zeitraum Schwankungs-Notizen gibt
+  let h = document.querySelector(".sw-hinweis");
+  const anz = CH ? Object.keys(CH.marks || {}).length : 0;
+  if (!anz){ if (h) h.remove(); return; }
+  if (!h){ h = document.createElement("p"); h.className = "sw-hinweis"; $("sw-notiz").before(h); }
+  h.textContent = `⚡ ${anz} starke Schwankung${anz > 1 ? "en" : ""} im Zeitraum. Kurve an der Stelle abfahren oder antippen, um die Notiz des Bots zu sehen.`;
+}
+$("sw-notiz").addEventListener("click", e => { if (e.target.closest(".zu")) swNotiz(null); });
 function scrubZeigen(x){
   const box = $("chart");
   if (!CH || !ST) return;
   const r = box.getBoundingClientRect(), n = CH.punkte.length;
   const f = Math.max(0, Math.min(1, (x - r.left) / r.width)), i = Math.round(f * (n - 1));
   const [ts, v] = CH.punkte[i], links = CH.X(i) / CH.W * 100, oben = CH.Y(v) / CH.H * 100;
+  // in der Nähe eines Blitzes: dessen Notiz zeigen
+  const tol = Math.max(1, Math.round(n / 60)), nah = Object.keys(CH.marks || {}).map(Number).filter(k => Math.abs(k - i) <= tol).sort((a, b) => Math.abs(a - i) - Math.abs(b - i))[0];
+  box.querySelectorAll(".sw-mark").forEach(el => el.classList.toggle("aktiv", nah != null && +el.dataset.i === nah));
+  if (nah != null) swNotiz(CH.marks[nah]); else if (SCRUB_MAUS) swNotiz(null);
   box.classList.add("scrub");
   box.querySelector(".scrub-linie").style.left = links + "%";
   Object.assign(box.querySelector(".scrub-punkt").style, {left: links + "%", top: oben + "%"});
@@ -441,8 +485,8 @@ function scrubEnde(){ if (!SCRUB) return; SCRUB = null; $("chart").classList.rem
 (() => {
   const box = $("chart");
   box.addEventListener("pointerdown", e => { if (document.documentElement.classList.contains("ans")) return; SCRUB = {x: e.clientX}; scrubZeigen(e.clientX); });
-  box.addEventListener("pointermove", e => { if (document.documentElement.classList.contains("ans")) return; if (e.pointerType === "mouse" || SCRUB){ SCRUB = {x: e.clientX}; scrubZeigen(e.clientX); } });
-  box.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") scrubEnde(); });
+  box.addEventListener("pointermove", e => { if (document.documentElement.classList.contains("ans")) return; SCRUB_MAUS = e.pointerType === "mouse"; if (SCRUB_MAUS || SCRUB){ SCRUB = {x: e.clientX}; scrubZeigen(e.clientX); } });
+  box.addEventListener("pointerleave", e => { if (e.pointerType === "mouse"){ scrubEnde(); swNotiz(null); } });
   box.addEventListener("pointerup", e => { if (e.pointerType !== "mouse") scrubEnde(); });
   box.addEventListener("pointercancel", scrubEnde);
 })();
@@ -472,7 +516,8 @@ function render(){
     <div class="right"><b class="${fl}">${p ? kEur(p) : tab === "meine" ? '<span style="color:var(--mute);font-weight:500;font-size:13px">Kurs ab nächstem Lauf</span>' : "–"}</b><small class="${h == null ? "" : ud(h)}">${h == null ? "" : `${pf(h)} ${pct(h)}`}</small></div></div>`;}).join("") || `<div class="empty">Kurse werden geladen …</div>`;
   if (!ST){$("notiz").textContent = "Der Bot hat noch keinen Stand gespeichert. Der erste Lauf kommt in wenigen Minuten."; return;}
   const R = ST.regeln, pos = ST.positionen.map(p => ({...p, wert: posWert(p)}));
-  const gesamt = ST.bargeld + pos.reduce((a, p) => a + p.wert, 0), g = gesamt - ST.start;
+  const gesichert = ST.gesichert || 0;
+  const gesamt = ST.bargeld + gesichert + pos.reduce((a, p) => a + p.wert, 0), g = gesamt - ST.start;
   $("wert").textContent = eur(gesamt);
   $("chg").innerHTML = `<span class="${ud(g)}">${pf(g)} ${eur(Math.abs(g))} (${pct(g / ST.start * 100)})</span><small>seit Start am ${new Date(ST.beginn).toLocaleDateString("de-DE")}</small>`;
   const ab = rng ? Date.now() - rng * 60000 : 0;
@@ -483,7 +528,8 @@ function render(){
   const zu = ST.trades.filter(t => t.aktion === "Geschlossen"), gew = zu.filter(t => t.ergebnis > 0).length;
   const offen = pos.reduce((a, p) => a + p.wert - p.einsatz, 0);
   $("cards").innerHTML = card("Bargeld", eur(ST.bargeld)) + card("Offen in Positionen", `${pf(offen)} ${eur(Math.abs(offen))}`, ud(offen))
-    + card("Abgeschlossene Trades", zu.length ? `${zu.length} · ${gew} im Plus` : "0") + card("Gebühren bisher", eur(ST.trades.reduce((a, t) => a + (t.gebuehr || 0), 0)));
+    + card("Abgeschlossene Trades", zu.length ? `${zu.length} · ${gew} im Plus` : "0") + card("Gebühren bisher", eur(ST.trades.reduce((a, t) => a + (t.gebuehr || 0), 0)))
+    + (gesichert || ST.limit?.einstellung?.sichern_ab ? `<div class="card voll"><span>Gesicherter Gewinn${ST.limit?.einstellung?.sichern_ab ? ` · sichert ab Depotwert ${eur(ST.limit.einstellung.sichern_ab)}` : ""}</span><b class="${gesichert ? "up" : ""}">${eur(gesichert)}</b>${(ST.sicherungen || []).length ? `<small>zuletzt ${eur(ST.sicherungen[ST.sicherungen.length - 1].betrag)} am ${tagUhr(ST.sicherungen[ST.sicherungen.length - 1].ts)} · wird nicht mehr gehandelt</small>` : "<small>wird nicht mehr gehandelt</small>"}</div>` : "");
   $("pos").innerHTML = pos.map(p => {const g = p.wert - p.einsatz, ab = Math.round((Date.now() - p.ts) / 60000);
     return `<div class="row" data-open="${esc(p.s)}">${ava(p.s)}<div class="mid"><b>${esc(nm(p.s))}${istMein(p.s) ? '<span class="stern">★</span>' : ""} ${badge(p.short, p.hebel)}</b><small>Einsatz ${eur(p.einsatz)} · Einstieg ${kEur(p.kurs)} · seit ${ab} Min</small>
     <div class="ord"><span class="o-sl">Stop-Loss ${kEur(p.sl)}</span><span class="o-tp">Take-Profit ${kEur(p.tp)}</span><span>Liquidation ${kEur(p.liq)}</span></div></div>
@@ -691,11 +737,11 @@ $("risiko").onclick = async e => {
   } catch(e) {$("risiko-info").textContent = "Speichern hat nicht geklappt. Bitte Internetverbindung prüfen und nochmal tippen.";}
 };
 // Handelszeit und Tageslimits: gehen wie die Risikostufe über ntfy an den Bot (werkzeuge/wuensche.py)
-const LKEY = "trading-demo-limit", LFELDER = ["zeit_an", "von", "bis", "max_trades", "stopp_gewinne", "tagesziel", "verlustgrenze", "schliessen"];
-const LSTD = {zeit_an: false, von: "09:00", bis: "12:00", max_trades: 0, stopp_gewinne: 0, tagesziel: 0, verlustgrenze: 0, schliessen: false};
+const LKEY = "trading-demo-limit", LFELDER = ["zeit_an", "von", "bis", "max_trades", "stopp_gewinne", "tagesziel", "verlustgrenze", "schliessen", "sichern_ab"];
+const LSTD = {zeit_an: false, von: "09:00", bis: "12:00", max_trades: 0, stopp_gewinne: 0, tagesziel: 0, verlustgrenze: 0, schliessen: false, sichern_ab: 0};
 const VORLAGEN = {
-  day: {zeit_an: true, von: "09:00", bis: "12:00", max_trades: 3, stopp_gewinne: 1, tagesziel: 0, verlustgrenze: 50, schliessen: true},
-  budget: {zeit_an: false, von: "09:00", bis: "12:00", max_trades: 5, stopp_gewinne: 0, tagesziel: 50, verlustgrenze: 30, schliessen: false},
+  day: {zeit_an: true, von: "09:00", bis: "12:00", max_trades: 3, stopp_gewinne: 1, tagesziel: 0, verlustgrenze: 50, schliessen: true, sichern_ab: 0},
+  budget: {zeit_an: false, von: "09:00", bis: "12:00", max_trades: 5, stopp_gewinne: 0, tagesziel: 50, verlustgrenze: 30, schliessen: false, sichern_ab: 0},
   aus: {...LSTD}
 };
 let LWUNSCH = (() => {try {return JSON.parse(localStorage.getItem(LKEY)) || null;} catch(e) {return null;}})(), limitDirty = false;
@@ -703,12 +749,13 @@ const limitGleich = (a, b) => LFELDER.every(k => String(a?.[k] ?? "") === String
 function limitAusForm(){
   const f = $("zeit-form"), n = (v, hi) => Math.max(0, Math.min(hi, Math.round(+v || 0)));
   return {zeit_an: f.zeit_an.checked, von: f.von.value || "09:00", bis: f.bis.value || "12:00", max_trades: n(f.max_trades.value, 50),
-          stopp_gewinne: n(f.stopp_gewinne.value, 20), tagesziel: n(f.tagesziel.value, 10000), verlustgrenze: n(f.verlustgrenze.value, 10000), schliessen: f.schliessen.checked};
+          stopp_gewinne: n(f.stopp_gewinne.value, 20), tagesziel: n(f.tagesziel.value, 10000), verlustgrenze: n(f.verlustgrenze.value, 10000), schliessen: f.schliessen.checked,
+          sichern_ab: n(f.sichern_ab.value, 1000000)};
 }
 function limitInForm(L){
   const f = $("zeit-form");
   f.zeit_an.checked = !!L.zeit_an; f.schliessen.checked = !!L.schliessen; f.von.value = L.von || "09:00"; f.bis.value = L.bis || "12:00";
-  for (const k of ["max_trades", "stopp_gewinne", "tagesziel", "verlustgrenze"]) f[k].value = L[k] ? L[k] : "";
+  for (const k of ["max_trades", "stopp_gewinne", "tagesziel", "verlustgrenze", "sichern_ab"]) f[k].value = L[k] ? L[k] : "";
   f.classList.toggle("ohne-zeit", !L.zeit_an);
 }
 function renderLimit(){
@@ -725,6 +772,10 @@ function renderLimit(){
     html += `<small>Heute: ${h.trades || 0} Trades eröffnet, ${h.gewinne || 0} im Plus, Ergebnis ${pf(h.ergebnis || 0)} ${eur(Math.abs(h.ergebnis || 0))} · Stand letzter Lauf ${tagUhr(ST.aktualisiert)}</small>`;
   }
   $("zeit-status").innerHTML = html;
+  const start = ST?.start || 1000, sa = +$("zeit-form").sichern_ab.value || 0;
+  $("sichern-erkl").textContent = sa > start
+    ? `Erreicht das Depot ${eur(sa)}, legt der Bot alles über dem Startkapital von ${eur(start)} beiseite (also ${eur(sa - start)} oder mehr) und handelt mit ${eur(start)} weiter. Fehlt Bargeld, schließt er dafür zuerst die Positionen mit dem größten Gewinn.`
+    : sa ? `Muss über dem Startkapital von ${eur(start)} liegen, z. B. ${eur(start + 100)}.` : `Zum Beispiel ${eur(start + 100)}: Dann sichert der Bot jeweils 100 € Gewinn.`;
   $("zeit-hinweis").textContent = LWUNSCH ? "Gespeichert. Der Bot übernimmt das bei seinem nächsten Lauf." : limitDirty ? "Noch nicht gespeichert." : "";
 }
 $("zeit-form").addEventListener("input", () => { limitDirty = true; $("zeit-form").classList.toggle("ohne-zeit", !$("zeit-form").zeit_an.checked); renderLimit(); });
@@ -737,6 +788,7 @@ $("zeit-form").onsubmit = async e => {
   e.preventDefault();
   const L = limitAusForm();
   if (L.zeit_an && L.von === L.bis){ $("zeit-hinweis").textContent = "Von und bis dürfen nicht gleich sein."; return; }
+  if (L.sichern_ab && L.sichern_ab <= (ST?.start || 1000)){ $("zeit-hinweis").textContent = `„Gewinn sichern“ muss über dem Startkapital von ${eur(ST?.start || 1000)} liegen.`; return; }
   $("zeit-hinweis").textContent = "Wird gespeichert …";
   try {
     const r = await fetch(`https://ntfy.sh/${KANAL}`, {method: "POST", body: JSON.stringify({aktion: "limit", ...L})});
