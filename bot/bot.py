@@ -2,7 +2,8 @@
 
 Was gekauft oder verkauft wird, entscheidet seit 30.11.2026 allein die KI anhand der Nachrichten
 (news.py): Wert, Long oder Short, Hebel, Stop-Loss, Take-Profit, Haltedauer und wann geschlossen wird.
-Der Bot setzt das nur um, innerhalb der Leitplanken der Risikostufe, die der Nutzer in der App wählt
+Seit 04.12.2026 sieht die KI außerdem Chart-Lage, Volumen, Indikatoren und bei Aktien
+Unternehmenszahlen (analyse.py). Der Bot setzt das nur um, innerhalb der Leitplanken der Risikostufe, die der Nutzer in der App wählt
 (news.STUFEN: Vorsichtig, Ausgewogen, Mutig; gespeichert in einstellungen.json). Ohne KI eröffnet er nichts Neues.
 
 Läuft per GitHub Actions etwa alle 5 Minuten:
@@ -17,6 +18,7 @@ import re
 import sys
 from datetime import datetime, timedelta, timezone
 import news as newsmodul
+import analyse
 import time
 import urllib.request
 from pathlib import Path
@@ -425,6 +427,10 @@ def lage_text(st, m, jetzt):
     for s, d in m.items():
         zeilen.append(f"- {s} {name(s)} ({d['klasse']}): {d['preis']:.6g} €, {d['tag']:+.2f} %, 1 Std {d['h1']:+.2f} %, "
                       f"{'handelbar' if handelbar(d, jetzt) else 'gerade nicht handelbar (Börse zu oder kurz vor Schluss)'}")
+        try:
+            zeilen += analyse.zeile((st.get("analyse") or {}).get(s, {}))
+        except Exception:
+            pass   # unerwartete Daten eines Werts: dann eben ohne Technik-Zeile
     if st["positionen"]:
         zeilen.append("Offene Positionen:")
         for p in st["positionen"]:
@@ -533,6 +539,10 @@ def main():
     vorher_wert = st["verlauf"][-1][1] if st.get("verlauf") else None
     pv, pk = st.get("pos_werte") or {}, st.get("pos_kurse") or {}
     m, fehler = marktdaten(jetzt)
+    try:
+        fehler += analyse.aktualisieren(st, {s: WERTE[s] for s in m}, jetzt)
+    except Exception as e:
+        fehler.append(f"Analyse: {e}")
     meld = pruefen(st, m, jetzt)
     lg = limit_lage(st, L, jetzt)
     # Ende der Handelszeit: auf Wunsch alles schließen, was gerade handelbar ist

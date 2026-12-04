@@ -4,6 +4,7 @@ Quellen (kostenlos, ohne Konto):
   Welt und Wirtschaft: BBC World, BBC Business, Tagesschau, CNBC Top News
   Krypto: CoinDesk
   Je beobachtetem Wert: Yahoo Finance (Meldungen zum Kürzel)
+Dazu bekommt sie je Wert Chart-Lage, Volumen, Indikatoren und bei Aktien Unternehmenszahlen (analyse.py).
 Entscheidung: Claude (Anthropic-API, Schlüssel als GitHub-Secret ANTHROPIC_API_KEY, Modell über
 KI_MODELL einstellbar) liest die Schlagzeilen zusammen mit Kursen, Bargeld und offenen Positionen und
 entscheidet frei: welche Werte gekauft (Long) oder leerverkauft (Short) werden, mit welchem Hebel,
@@ -157,10 +158,11 @@ def ki_bewerten(meldungen, werte, lage="", G=None):
     G = G or STUFEN[STANDARD_STUFE]
     prompt = (
         "Du bist der Händler eines Demo-Trading-Bots, der nur mit Spielgeld handelt (kein echtes Geld). Du entscheidest "
-        "komplett selbst, allein auf Grundlage der Nachrichten und der aktuellen Lage: welche Werte du kaufst (long) oder "
+        "komplett selbst, auf Grundlage der Nachrichten, der Chart-Lage, des Volumens, der Indikatoren und bei Aktien der "
+        "Unternehmenszahlen: welche Werte du kaufst (long) oder "
         "leerverkaufst (short), mit welchem Hebel, wo Stop-Loss und Take-Profit liegen, wie lange du höchstens hältst und "
         "welche offenen Positionen du jetzt schließt. "
-        + ("" if G.get("pflicht") else "Nichts zu tun ist ausdrücklich erlaubt, wenn die Nachrichten keinen klaren Anlass geben.")
+        + ("" if G.get("pflicht") else "Nichts zu tun ist ausdrücklich erlaubt, wenn weder Nachrichten noch Chart-Lage einen klaren Anlass geben.")
         + "\n\n"
         f"Risikostufe, die der Nutzer gewählt hat: {G['name']}. {G['text']}\n\n"
         f"Lage:\n{lage}\n\n"
@@ -173,6 +175,13 @@ def ki_bewerten(meldungen, werte, lage="", G=None):
         "- Eröffne nur Werte, die laut Lage handelbar sind, die nicht schon offen sind, und höchstens so viele, wie Plätze frei sind. "
         "Ordne eroeffnen nach Überzeugung, die stärkste Idee zuerst.\n"
         "- schliessen nur für offene Positionen, wenn die Nachrichtenlage dagegen spricht oder der Grund weggefallen ist.\n"
+        "- So nutzt du die Lage-Daten je Wert: Verlauf und Abstand zu den Durchschnitten (SMA20/50/200) zeigen den Trend. "
+        "RSI über 70 heißt überkauft, unter 30 überverkauft. MACD zeigt das Momentum, Bollinger %B nahe 1 oder 0 den Rand der "
+        "üblichen Schwankung. Volumen über 1,5x Schnitt bestätigt eine Bewegung, schwaches Volumen macht sie unsicher. "
+        "ATR ist die typische Tagesschwankung: einen Stop-Loss deutlich unterhalb davon reißt schon normales Rauschen. "
+        "Bei Aktien zählen KGV, Wachstum, Marge, Analystenmeinung und ob bald Quartalszahlen kommen (dann springt der Kurs oft). "
+        + ("Nutze die Daten vor allem für Richtung, Hebel und Stop-Loss.\n" if G.get("pflicht") else
+           "Eine gute Idee hat einen Anlass in den Nachrichten oder ein klares Chartsignal und widerspricht den anderen Daten nicht.\n") +
         "- Bekannte, schon eingepreiste Nachrichten gewichtest du schwächer. Weltnachrichten (Zinsen, Kriege, Zölle) wirken "
         "auf Indizes, ETFs und Krypto.\n"
         "- werte: Nachrichtenlage je betroffenem Wert, score -1 (sehr negativ) bis 1 (sehr positiv), sicherheit 0 bis 1, "
@@ -239,7 +248,9 @@ def aktualisieren(st, werte, jetzt, lage="", positionen_offen=False, G=None):
     abstand = (G or {}).get("ki_abstand_min", KI_ABSTAND_MIN)
     faellig = jetzt - alt.get("bewertet", 0) >= abstand * 60000 or not ki_zuletzt_ok
     entscheidung = None
-    if (neue or positionen_offen or not ki_zuletzt_ok or (G or {}).get("pflicht")) and faellig:
+    # Spätestens stündlich fragen, auch ohne neue Schlagzeilen: sonst würde ein reines Chartsignal nie gesehen
+    stuendlich = jetzt - alt.get("bewertet", 0) >= 60 * 60000
+    if (neue or positionen_offen or not ki_zuletzt_ok or stuendlich or (G or {}).get("pflicht")) and faellig:
         erg = ki_bewerten(meldungen[:60], werte, lage, G)
         if erg:
             entscheidung = {"schliessen": erg.get("schliessen", []), "eroeffnen": erg.get("eroeffnen", [])}
