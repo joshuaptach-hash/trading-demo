@@ -255,6 +255,75 @@ html.mac-app.vollbild .ueber .kopf{padding-top:14px}
 .install{display:none;gap:12px;align-items:center;background:var(--s1);border-radius:16px;padding:12px 14px;margin:12px 0;font-size:14px;color:var(--ink2)}
 .install.on{display:flex}.install b{color:var(--ink)}.install button{margin-left:auto;color:var(--mute);font-size:20px;line-height:1;padding:4px 6px}
 .install svg{flex:none}
+/* ===== Optik wie eine Broker-App (04.12.2026): tiefschwarz, flach, große Zahlen, Listen statt Kästen =====
+   Alte Optik: sicherungen/index.backup-2026-12-04-vor-tr-optik.html */
+:root{--s1:#111113;--s2:#1e1e21;--line:#1c1c1f;--ink2:#d1d1d6;--mute:#8e8e93;--up:#1fd17a;--up-bg:rgba(31,209,122,.12);--down:#ff4d4f;--down-bg:rgba(255,77,79,.12)}
+@media (prefers-color-scheme:light){:root{--s1:#f4f4f6;--s2:#e8e8ec;--line:#efeff2;--ink2:#3a3a3c;--mute:#8a8a8f;--up:#0f9f55;--down:#e0393e}}
+body{font-size:16px;letter-spacing:-.005em}
+.top{min-height:44px}
+.top b{font-size:18px;font-weight:700;letter-spacing:-.015em}
+.marke{gap:10px}.marke svg{width:24px;height:24px}
+.status{background:none;padding:0 4px;font-weight:500;font-size:13px}
+.such-btn{background:none;width:38px;height:38px;transition:background .15s}
+html.maus .such-btn:hover{background:var(--s1)}
+.such-feld{display:none}
+.install{background:none;border:1px solid var(--line);margin:14px 0 0}
+.lbl{font-size:15px;font-weight:500;margin-top:26px}
+.big{font-size:44px;font-weight:600;letter-spacing:-.035em;line-height:1.1;margin:4px 0 6px}
+.chg{font-size:15px;font-weight:600;gap:8px}
+.chg small{font-size:15px;font-weight:500}
+.chart{height:210px;margin-top:26px;margin-bottom:10px}
+.hl{font-size:12px;font-weight:500}
+.hl i{display:none}
+.rng{justify-content:center;gap:2px;margin:4px 0 0}
+.rng button{font-size:13px;font-weight:600;padding:7px 15px}
+.rng button.on{background:var(--s1)}
+.sw-hinweis{text-align:center}
+.notiz{background:none;border-radius:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:16px 0;margin:22px 0 0;gap:14px}
+.notiz .ic{width:40px;height:40px;background:var(--s1);font-size:10px;letter-spacing:.04em}
+.notiz small{font-weight:500}
+.cards{grid-template-columns:1fr;gap:0;margin:4px 0 0}
+.card{background:none;border-radius:0;padding:15px 0;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 16px}
+.card+.card{border-top:1px solid var(--line)}
+.card span{font-size:15px;font-weight:400;color:var(--ink2)}
+.card b{font-size:16px;font-weight:600;text-align:right;margin-left:auto}
+.card small{flex-basis:100%;font-size:13px}
+.card.voll span{flex:1}
+h2{font-size:22px;font-weight:700;letter-spacing:-.02em;margin:40px 0 6px}
+h2 small{font-size:14px}
+.row{gap:14px;padding:13px 0}
+.row+.row{border-top:0}
+.ava{width:44px;height:44px;font-size:10.5px;letter-spacing:.02em}
+.mid b{font-size:16px}
+.mid small,.right small{font-size:14px}
+.right b{font-size:16px}
+.chips{margin:18px 0 8px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips button{font-size:14px;font-weight:600;padding:8px 15px;background:var(--s1)}
+.markt-info{font-size:14px}
+.risiko-info{font-size:15px}
+.stimmung{background:none;border-radius:0;padding:14px 0;margin:4px 0;border-bottom:1px solid var(--line)}
+.meld{border-top-color:var(--line);padding:12px 0}
+.meld span{font-size:15px}
+.regeln{background:none;border-radius:0;padding:0;margin-top:4px}
+.regeln p{font-size:15px;margin:12px 0}
+.zeit-status{background:none;border-radius:0;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:6px}
+.zeit-form{gap:12px;font-size:15px}
+.zeit-form label.zr:has(input[type=checkbox]){flex-wrap:nowrap;align-items:flex-start}
+.zeit-form label.zr input{flex:none}
+#pos .row{align-items:flex-start}
+#pos .ava{margin-top:2px}
+.zeit-form input[type=number],.zeit-form input[type=time]{background:var(--s1);border-radius:10px;padding:8px 10px}
+.zeit-form input[type=checkbox]{width:20px;height:20px;accent-color:var(--ink);margin:0}
+.zeit-ok{border-radius:12px;padding:10px 20px}
+.sw-notiz{background:none;border:1px solid var(--line)}
+.blatt{background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -10px 40px rgba(0,0,0,.6)}
+.blatt .fakten div{background:var(--s1)}
+.grab{background:var(--s2)}
+.cta{border-radius:14px}
+.foot{font-size:12px;margin-top:44px}
+@media (max-width:380px){.big{font-size:38px}}
+@media (min-width:760px){.big{font-size:48px}}
 </style>
 </head>
 <body>
@@ -411,13 +480,15 @@ function linie(punkte, start){
   const box = $("chart"), werte = punkte.map(p => p[1]);
   CH = null;
   if (werte.length < 2){box.innerHTML = `<svg viewBox="0 0 1000 180" preserveAspectRatio="none"><line x1="0" x2="1000" y1="110" y2="110" stroke="var(--mute)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><div class="leer">Die Kurve füllt sich mit jedem Lauf des Bots</div>`; return;}
-  const W = 1000, H = 180, pad = 14; let lo = Math.min(...werte, start), hi = Math.max(...werte, start); if (hi - lo < 1){hi += .5; lo -= .5;}
+  // Skaliert auf den gewählten Zeitraum (nicht auf den Startwert), damit die Kurve den Platz nutzt.
+  // Die gestrichelte Linie zeigt den Startwert nur, wenn er im sichtbaren Bereich liegt.
+  const W = 1000, H = 180, pad = 22; let lo = Math.min(...werte), hi = Math.max(...werte); if (hi - lo < 1){hi += .5; lo -= .5;}
   const X = i => i / (werte.length - 1) * W, Y = v => pad + (hi - v) / (hi - lo) * (H - 2 * pad);
   const pts = werte.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
-  const f = werte[werte.length - 1] >= start ? "var(--up)" : "var(--down)";
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="gf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${f}" stop-opacity=".25"/><stop offset="1" stop-color="${f}" stop-opacity="0"/></linearGradient></defs>
-  <line x1="0" x2="${W}" y1="${Y(start)}" y2="${Y(start)}" stroke="var(--mute)" stroke-opacity=".5" stroke-dasharray="2 5" vector-effect="non-scaling-stroke"/>
-  <polygon points="0,${H} ${pts} ${W},${H}" fill="url(#gf)"/><polyline points="${pts}" fill="none" stroke="${f}" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`
+  const f = werte[werte.length - 1] >= werte[0] ? "var(--up)" : "var(--down)";
+  const basis = start >= lo && start <= hi ? `<line x1="0" x2="${W}" y1="${Y(start)}" y2="${Y(start)}" stroke="var(--mute)" stroke-opacity=".45" stroke-dasharray="1 6" stroke-linecap="round" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : "";
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${basis}
+  <polyline points="${pts}" fill="none" stroke="${f}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`
     + hochTief(punkte, X, Y, W, H) + `<div class="scrub-linie"></div><div class="scrub-punkt"></div><div class="scrub-info"></div>`;
   // Starke Schwankungen im Zeitraum als Blitz markieren (Notiz des Bots beim Abfahren)
   const marks = {};
@@ -439,8 +510,8 @@ function hochTief(punkte, X, Y, W, H){
   punkte.forEach((p, i) => { if (p[1] > punkte[ih][1]) ih = i; if (p[1] < punkte[it][1]) it = i; });
   if (ih === it) return "";
   const lab = (i, oben) => {
-    const l = Math.min(92, Math.max(8, X(i) / W * 100)), t = Y(punkte[i][1]) / H * 100;
-    const txt = `${oben ? "Hoch" : "Tief"} ${eur(punkte[i][1])} · ${zeitpunkt(punkte[i][0])}`;
+    const l = Math.min(88, Math.max(12, X(i) / W * 100)), t = Y(punkte[i][1]) / H * 100;
+    const txt = eur(punkte[i][1]);   // nur der Wert; Datum und Uhrzeit zeigt das Abfahren der Kurve
     return oben ? `<div class="hl" style="left:${l}%;bottom:${100 - t}%">${esc(txt)}<i></i></div>`
                 : `<div class="hl" style="left:${l}%;top:${t}%"><i></i>${esc(txt)}</div>`;
   };
