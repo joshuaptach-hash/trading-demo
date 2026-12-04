@@ -1,6 +1,6 @@
 {
- "stufe": "ausgewogen",
- "seit": 1796325617,
+ "stufe": "extrem",
+ "seit": 1796385507,
  "limit": {
   "zeit_an": false,
   "schliessen": false,
@@ -12,5 +12,5 @@
   "verlustgrenze": 0.0,
   "sichern_ab": 1250.0
  },
- "limit_seit": 1796304756
+ "limit_seit": 1796385514
 }
