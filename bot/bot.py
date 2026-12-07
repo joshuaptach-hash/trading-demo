@@ -564,6 +564,11 @@ def main():
     pfad = Path(sys.argv[1] if len(sys.argv) > 1 else "state.json")
     jetzt = int(time.time() * 1000)
     st = json.loads(pfad.read_text()) if pfad.exists() and pfad.stat().st_size > 2 else None
+    if len(sys.argv) > 4:  # Startkapital des Depots (nur für ein neues Depot wichtig)
+        try:
+            REGELN["startkapital"] = round(max(10.0, min(100000.0, float(sys.argv[4]))), 2)
+        except ValueError:
+            pass
     if not st:
         st = {"start": REGELN["startkapital"], "bargeld": REGELN["startkapital"], "positionen": [], "trades": [], "verlauf": [],
               "zuletzt_geschlossen": {}, "beginn": jetzt, "laeufe": 0}
