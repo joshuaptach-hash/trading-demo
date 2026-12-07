@@ -324,6 +324,18 @@ h2 small{font-size:14px}
 .foot{font-size:12px;margin-top:44px}
 @media (max-width:380px){.big{font-size:38px}}
 @media (min-width:760px){.big{font-size:48px}}
+
+/* ===== IBKR-Übungskonto (07.12.2026) ===== */
+.ib-kopf{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:6px 0 2px}
+.ib-kopf .ib-wert{font-size:30px;font-weight:700;letter-spacing:-.02em}
+.ib-kopf .ib-chg{font-weight:600}
+.ib-status{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);margin-bottom:6px}
+.ib-status i{width:8px;height:8px;border-radius:50%;background:var(--mute)}
+.ib-status.an i{background:var(--up)}.ib-status.not i{background:var(--down)}
+.ib-unter{font-size:13px;font-weight:600;color:var(--mute);margin:14px 0 2px;text-transform:uppercase;letter-spacing:.04em}
+.ib-leer{color:var(--mute);font-size:14px;margin:6px 0}
+.ib-klein{color:var(--mute);font-size:12px;margin-top:10px}
+.up{color:var(--up)}.down{color:var(--down)}
 </style>
 </head>
 <body>
@@ -376,6 +388,10 @@ h2 small{font-size:14px}
   <section class="panel" data-p="positionen" data-name="Offene Positionen">
   <h2>Offene Positionen</h2>
   <div id="pos"></div>
+  </section>
+  <section class="panel" data-p="ibkr" data-name="IBKR-Übungskonto">
+  <h2>IBKR-Übungskonto<small id="ib-stand"></small></h2>
+  <div id="ibkr"><p class="ib-leer">Wird geladen …</p></div>
   </section>
   <section class="panel" data-p="maerkte" data-name="Märkte">
   <h2>Märkte</h2>
@@ -896,13 +912,66 @@ setInterval(() => {if (!document.hidden) kurvenLaden();}, 60000);
 setInterval(status, 1000);
 document.addEventListener("visibilitychange", () => {if (!document.hidden){kurseLaden(); standLaden();}});
 
+// ---------- IBKR-Übungskonto: Stand kommt vom Ausführer auf Joshuas Mac über ntfy.sh ----------
+const IBKR = (() => {
+  const URL_IB = `https://ntfy.sh/${KANAL}-ibkr/json?poll=1&since=12h`, KEY = "trading-demo-ibkr";
+  let D = null; try { D = JSON.parse(localStorage.getItem(KEY)); } catch(e) {}
+  const vz = n => (n > 0 ? "+" : "") + eur(n);
+  const kl = n => n > 0 ? "up" : n < 0 ? "down" : "";
+  const alter = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "gerade eben" : m < 60 ? `vor ${m} Min` : m < 1440 ? `vor ${Math.round(m / 60)} Std` : `vor ${Math.round(m / 1440)} Tagen`; };
+  const TYP = {LMT: "Limit", STP: "Stop-Loss", MKT: "Markt", TRAIL: "Trailing-Stop"};
+  function zeigen(){
+    const box = $("ibkr"); if (!box) return;
+    if (!D || !D.t){ $("ib-stand").textContent = ""; box.innerHTML = `<p class="ib-leer">Noch kein Stand. Sobald der Ausführer auf dem Mac läuft, erscheinen hier alle 5 Minuten Kontowert, Positionen und Orders.</p>`; return; }
+    const min = (Date.now() - D.t) / 60000, frisch = min < 12;
+    const st = D.status === "Not-Aus" ? ["not", "Not-Aus ausgelöst"] : frisch ? ["an", "Ausführer läuft"] : ["", "Ausführer offline (Mac aus oder Fenster zu)"];
+    $("ib-stand").textContent = alter(D.t);
+    const diff = D.start && D.wert != null ? D.wert - D.start : null;
+    let h = `<div class="ib-kopf"><span class="ib-wert">${D.wert != null ? eur(D.wert) : "–"}</span>` +
+      (diff != null ? `<span class="ib-chg ${kl(diff)}">${vz(diff)} (${(diff / D.start * 100).toFixed(2).replace(".", ",")} %)</span>` : "") + `</div>` +
+      `<div class="ib-status ${st[0]}"><i></i>${st[1]} · Testgeld, echte Orders auf Xetra</div>`;
+    h += `<div class="ib-unter">Positionen</div>`;
+    h += (D.pos || []).length ? D.pos.map(p => `<div class="row">${ava(p.s)}<div class="mid"><b>${esc(p.s.replace(".DE", ""))}</b><small>${p.n} Stück · Kauf ${eur(p.ek)}</small></div>` +
+      `<div class="right"><b>${eur(p.wert)}</b><small class="${kl(p.gv)}">${vz(p.gv)}</small></div></div>`).join("")
+      : `<p class="ib-leer">Keine offenen Positionen. Der Ausführer kauft, sobald der Bot eine Xetra-Aktie oder einen ETF kauft.</p>`;
+    if ((D.orders || []).length) h += `<div class="ib-unter">Offene Orders</div><div class="ord">` + D.orders.map(o =>
+      `<span class="${o.typ === "STP" ? "o-sl" : o.art === "Verkauf" && o.typ === "LMT" ? "o-tp" : ""}">${esc(o.art)} ${esc(o.s.replace(".DE", ""))} · ${o.n} St. · ${esc(TYP[o.typ] || o.typ)}${o.preis ? " " + eur(o.preis) : ""}</span>`).join("") + `</div>`;
+    if ((D.abschluesse || []).length) h += `<div class="ib-unter">Letzte Verkäufe</div>` + D.abschluesse.slice().reverse().map(a =>
+      `<div class="row">${ava(a.s)}<div class="mid"><b>${esc(String(a.s).replace(".DE", ""))}</b><small>${esc(String(a.tag || "").split("-").reverse().join("."))}${a.verkauft ? ` · ${a.verkauft} Stück` : ""}${a.preis ? ` zu ${eur(a.preis)}` : ""}</small></div>` +
+      `<div class="right"><b class="${kl(a.ergebnis)}">${vz(a.ergebnis || 0)}</b></div></div>`).join("");
+    const R = D.regeln || {};
+    h += `<p class="ib-klein">Heute: <span class="${kl(D.heute)}">${vz(D.heute || 0)}</span> · Bargeld ${D.cash != null ? eur(D.cash) : "–"}` +
+      (R.betrag_je_trade ? ` · ${eur(R.betrag_je_trade, 0)} je Trade, höchstens ${R.max_positionen} Positionen, Stopp bei ${eur(R.tagesverlust_stopp, 0)} Tagesverlust` : "") +
+      `. Nur Xetra, nur Long, kein Hebel.</p>`;
+    box.innerHTML = h;
+  }
+  async function laden(){
+    try {
+      const r = await fetch(URL_IB, {cache: "no-store"});
+      if (r.ok){
+        const zeilen = (await r.text()).trim().split("\n").filter(Boolean);
+        for (let i = zeilen.length - 1; i >= 0; i--){
+          const e = JSON.parse(zeilen[i]);
+          if (e.event !== "message") continue;
+          const j = JSON.parse(e.message);
+          if (j && j.v === 1 && (!D || !D.t || j.t >= D.t)){ D = j; try { localStorage.setItem(KEY, JSON.stringify(D)); } catch(x) {} }
+          break;
+        }
+      }
+    } catch(e) {}
+    zeigen();
+  }
+  laden(); setInterval(laden, 60000);
+  return {laden};
+})();
+
 // ---------- Ansicht anpassen: Bereiche frei anordnen, je Spaltenzahl gespeichert ----------
 const Ansicht = (() => {
   const KEY = "trading-demo-ansicht";
   const STANDARD = {
-    1: [["depot","kennzahlen","risiko","zeit","positionen","maerkte","news","aktivitaet","regeln"]],
-    2: [["depot","kennzahlen","risiko","zeit","news","aktivitaet","regeln"],["positionen","maerkte"]],
-    3: [["depot","kennzahlen","risiko","zeit"],["positionen","maerkte"],["news","aktivitaet","regeln"]]
+    1: [["depot","kennzahlen","risiko","zeit","positionen","ibkr","maerkte","news","aktivitaet","regeln"]],
+    2: [["depot","kennzahlen","risiko","zeit","news","aktivitaet","regeln"],["positionen","ibkr","maerkte"]],
+    3: [["depot","kennzahlen","risiko","zeit"],["positionen","ibkr","maerkte"],["news","aktivitaet","regeln"]]
   };
   const box = $("spalten"), ablage = $("ablage");
   const P = {}; box.querySelectorAll(".panel").forEach(el => P[el.dataset.p] = el);
