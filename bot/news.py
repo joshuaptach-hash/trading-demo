@@ -123,19 +123,19 @@ SCHEMA = {
 # Drei Risikostufen, in der App wählbar. Innerhalb der Leitplanken der Stufe entscheidet die KI frei.
 STUFEN = {
     "vorsichtig": {"name": "Vorsichtig", "hebel_min": 1, "hebel_max": 3, "sl_min": 0.2, "sl_max": 3.0, "tp_min": 0.2, "tp_max": 8.0,
-                   "halte_min": 30, "halte_max": 1440, "einsatz": 100.0, "max_positionen": 2,
+                   "halte_min": 30, "halte_max": 1440, "anteil": 10.0, "max_positionen": 2,
                    "text": "Handle nur bei sehr klaren, frischen Nachrichten mit hoher Sicherheit. Lieber gar nicht handeln als unsicher. "
                            "Niedriger Hebel, enger Stop-Loss, Kapitalerhalt geht vor Gewinn."},
     "ausgewogen": {"name": "Ausgewogen", "hebel_min": 1, "hebel_max": 10, "sl_min": 0.2, "sl_max": 8.0, "tp_min": 0.2, "tp_max": 20.0,
-                   "halte_min": 15, "halte_max": 1440, "einsatz": 150.0, "max_positionen": 4,
+                   "halte_min": 15, "halte_max": 1440, "anteil": 15.0, "max_positionen": 4,
                    "text": "Handle bei klaren Nachrichten mit spürbarem Einfluss. Wähle den Hebel passend zur Sicherheit, "
                            "Chance und Risiko sollen in einem vernünftigen Verhältnis stehen."},
     "mutig": {"name": "Mutig", "hebel_min": 1, "hebel_max": 100, "sl_min": 0.1, "sl_max": 20.0, "tp_min": 0.1, "tp_max": 50.0,
-              "halte_min": 10, "halte_max": 1440, "einsatz": 200.0, "max_positionen": 6,
+              "halte_min": 10, "halte_max": 1440, "anteil": 20.0, "max_positionen": 6,
               "text": "Du darfst auch auf mittelstarke Nachrichten setzen und hohe Hebel nutzen, wenn du überzeugt bist. "
                       "Größere Schwankungen und Verluste sind in Ordnung, gesucht sind große Chancen."},
     "extrem": {"name": "Extrem", "hebel_min": 20, "hebel_max": 100, "sl_min": 0.1, "sl_max": 5.0, "tp_min": 0.2, "tp_max": 50.0,
-               "halte_min": 10, "halte_max": 720, "einsatz": 100.0, "max_positionen": 8, "ki_abstand_min": 0, "pflicht": True,
+               "halte_min": 10, "halte_max": 720, "anteil": 10.0, "max_positionen": 8, "ki_abstand_min": 0, "pflicht": True,
                "text": "Extrem-Modus: Du handelst in jedem Lauf. Solange Plätze frei und Geld da ist, eröffnest du mindestens eine neue "
                        "Position, auch bei schwachen oder nur leicht positiven oder negativen Nachrichten. Jede erkennbare Tendenz reicht, "
                        "notfalls entscheidet die Kursbewegung der letzten Stunde über die Richtung. Nutze hohe Hebel ab 20x. "

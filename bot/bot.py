@@ -43,6 +43,8 @@ KLASSEN = {
 }
 MEINE = set()  # Symbole aus meine_werte.json
 REGELN = {"startkapital": 1000.0, "einsatz": 150.0, "max_positionen": 4, "gebuehr": 1.0,
+          # Einsatz je Trade = Anteil der Stufe am aktuellen Depotwert, so klappt es auch mit 50 € Startkapital
+          "min_einsatz": 5.0, "gebuehr_krypto_pct": 0.25, "gebuehr_min": 0.01, "gebuehr_aktie": 1.0, "aktie_ab_einsatz": 50.0,
           "schluss_vor_boersenende_min": 10, "entscheidet": "KI", "stufe": newsmodul.STANDARD_STUFE,
           "grenzen": newsmodul.STUFEN[newsmodul.STANDARD_STUFE], "stufen": newsmodul.STUFEN}
 
@@ -235,8 +237,28 @@ def stufe_laden(pfad):
         st = ""
     st = st if st in newsmodul.STUFEN else newsmodul.STANDARD_STUFE
     G = newsmodul.STUFEN[st]
-    REGELN.update({"stufe": st, "grenzen": G, "einsatz": G["einsatz"], "max_positionen": G["max_positionen"]})
+    REGELN.update({"stufe": st, "grenzen": G, "anteil": G["anteil"], "max_positionen": G["max_positionen"]})
     return G
+
+
+def gebuehr(klasse, einsatz):
+    """Krypto: Prozent vom Einsatz (wie an Krypto-Börsen). Aktien/ETFs: fester Betrag je Order (wie bei Neobrokern)."""
+    if klasse == "krypto":
+        return round(max(REGELN["gebuehr_min"], einsatz * REGELN["gebuehr_krypto_pct"] / 100), 2)
+    return REGELN["gebuehr_aktie"]
+
+
+def depotwert(st, m):
+    return st["bargeld"] + sum(wert(p, m[p["s"]]["preis"]) if p["s"] in m else p["einsatz"] for p in st["positionen"])
+
+
+def einsatz_jetzt(st, m):
+    """Einsatz für den nächsten Trade: Anteil der Stufe am Depotwert, mindestens min_einsatz,
+    höchstens das freie Bargeld (abzüglich Gebühr). 0 = zu wenig Geld."""
+    soll = max(REGELN["min_einsatz"], depotwert(st, m) * REGELN["anteil"] / 100)
+    frei = st["bargeld"] - gebuehr("krypto", st["bargeld"])
+    e = round(min(soll, frei), 2)
+    return e if e >= REGELN["min_einsatz"] else 0.0
 
 
 EREIGNISSE = []  # aufgeräumte Meldungen dieses Laufs für die App: {art, titel, detail, grund}
@@ -352,10 +374,10 @@ def name(s):
 
 def schliessen(st, p, preis, grund, ts, betrag=None):
     w = wert(p, preis) if betrag is None else betrag
-    geb = 0.0 if betrag == 0 else REGELN["gebuehr"]
+    geb = 0.0 if betrag == 0 else gebuehr(p.get("klasse"), p["einsatz"])
     st["bargeld"] += w - geb
     st["positionen"].remove(p)
-    ergebnis = w - p["einsatz"] - geb - REGELN["gebuehr"]
+    ergebnis = w - p["einsatz"] - geb - p.get("gebuehr_kauf", 1.0)
     st["trades"].append({"ts": ts, "s": p["s"], "aktion": "Geschlossen", "short": p["short"], "hebel": p["hebel"], "kurs": preis,
                          "einsatz": p["einsatz"], "betrag": round(w, 2), "ergebnis": round(ergebnis, 2), "gebuehr": geb, "grund": grund})
     st["zuletzt_geschlossen"][p["s"]] = ts
@@ -419,10 +441,16 @@ def lage_text(st, m, jetzt):
     """Kurze Lagebeschreibung für die KI: Geld, freie Plätze, Kurse, offene Positionen."""
     R = REGELN
     frei = R["max_positionen"] - len(st["positionen"])
-    zeilen = [f"Bargeld {st['bargeld']:.2f} €, Einsatz je Trade {R['einsatz']:.0f} € plus {R['gebuehr']:.0f} € Gebühr je Order. "
+    e = einsatz_jetzt(st, m)
+    zeilen = [f"Bargeld {st['bargeld']:.2f} €, Depotwert {depotwert(st, m):.2f} €. Einsatz je Trade jetzt {e:.2f} € "
+              f"({R['anteil']:.0f} % vom Depot). Gebühr je Order: Krypto {R['gebuehr_krypto_pct']:.2f} % vom Einsatz, "
+              f"Aktien und ETFs {R['gebuehr_aktie']:.2f} €. "
               f"Freie Plätze für neue Positionen: {max(0, frei)} von {R['max_positionen']}."]
-    if st["bargeld"] < R["einsatz"] + R["gebuehr"]:
+    if not e:
         zeilen.append("Zu wenig Bargeld für eine neue Position.")
+    elif e < R["aktie_ab_einsatz"]:
+        zeilen.append(f"Der Einsatz ist kleiner als {R['aktie_ab_einsatz']:.0f} €: Aktien und ETFs lohnen sich wegen der festen Gebühr nicht, "
+                      "neue Positionen nur in Krypto.")
     zeilen.append("Werte (Symbol, Name, Art, Kurs, Änderung Tag bzw. 24 Std, Änderung letzte Stunde, handelbar):")
     for s, d in m.items():
         zeilen.append(f"- {s} {name(s)} ({d['klasse']}): {d['preis']:.6g} €, {d['tag']:+.2f} %, 1 Std {d['h1']:+.2f} %, "
@@ -488,7 +516,15 @@ def ki_handeln(st, m, jetzt, ent, erlaubt=True, rest=None, pause_grund=""):
             meld.append(f"{name(s)} wollte die KI handeln, die Börse ist aber zu.")
             ev("info", f"{name(s)} nicht gehandelt", "Börse geschlossen")
             continue
-        if len(st["positionen"]) >= R["max_positionen"] or st["bargeld"] < R["einsatz"] + R["gebuehr"]:
+        einsatz = einsatz_jetzt(st, m)
+        if d["klasse"] != "krypto" and 0 < einsatz < R["aktie_ab_einsatz"]:
+            meld.append(f"{name(s)} übersprungen: bei {eur(einsatz)} Einsatz frisst die feste Gebühr von {eur(R['gebuehr_aktie'])} zu viel.")
+            ev("info", f"{name(s)} nicht gehandelt", f"Einsatz {eur(einsatz)} zu klein für Aktien/ETFs")
+            continue
+        geb = gebuehr(d["klasse"], einsatz)
+        if d["klasse"] != "krypto" and einsatz + geb > st["bargeld"]:
+            einsatz = round(st["bargeld"] - geb, 2)  # feste Gebühr passt sonst nicht mehr ins Bargeld
+        if len(st["positionen"]) >= R["max_positionen"] or not einsatz or st["bargeld"] < einsatz + geb:
             meld.append("Weitere KI-Ideen übersprungen: keine freien Plätze oder zu wenig Spielgeld.")
             ev("info", "Weitere KI-Ideen übersprungen", "keine freien Plätze oder zu wenig Spielgeld")
             break
@@ -499,21 +535,21 @@ def ki_handeln(st, m, jetzt, ent, erlaubt=True, rest=None, pause_grund=""):
         halte = int(zahl_in(o.get("haltedauer_min"), G["halte_min"], G["halte_max"], 120))
         grund = f"KI: {str(o.get('grund', '')).strip().rstrip('.')[:160]}"
         preis = d["preis"]
-        p = {"s": s, "name": name(s), "klasse": d["klasse"], "meine": s in MEINE, "short": short, "hebel": h, "einsatz": R["einsatz"],
-             "kurs": preis, "menge": R["einsatz"] * h / preis, "ts": jetzt, "halte_min": halte, "grund": grund,
+        p = {"s": s, "name": name(s), "klasse": d["klasse"], "meine": s in MEINE, "short": short, "hebel": h, "einsatz": einsatz, "gebuehr_kauf": geb,
+             "kurs": preis, "menge": einsatz * h / preis, "ts": jetzt, "halte_min": halte, "grund": grund,
              "sl": preis * (1 + sl / 100 if short else 1 - sl / 100), "tp": preis * (1 - tp / 100 if short else 1 + tp / 100)}
         p["liq"] = liq_preis(p)
-        st["bargeld"] -= R["einsatz"] + R["gebuehr"]
+        st["bargeld"] -= einsatz + geb
         st["positionen"].append(p)
         if rest is not None:
             rest -= 1
-        st["trades"].append({"ts": jetzt, "s": s, "aktion": "Eröffnet", "short": short, "hebel": h, "kurs": preis, "einsatz": R["einsatz"],
-                             "betrag": R["einsatz"], "gebuehr": R["gebuehr"], "grund": grund})
+        st["trades"].append({"ts": jetzt, "s": s, "aktion": "Eröffnet", "short": short, "hebel": h, "kurs": preis, "einsatz": einsatz,
+                             "betrag": einsatz, "gebuehr": geb, "grund": grund})
         richtung = "Short (Wette auf fallende Kurse)" if short else "Long (Wette auf steigende Kurse)"
-        meld.append(f"{richtung} {name(s)} {h}x eröffnet, {eur(R['einsatz'])} Einsatz zu {kurs(preis)}. {grund}. "
+        meld.append(f"{richtung} {name(s)} {h}x eröffnet, {eur(einsatz)} Einsatz zu {kurs(preis)}. {grund}. "
                     f"Stop-Loss {kurs(p['sl'])}, Take-Profit {kurs(p['tp'])}, spätestens nach {halte} Minuten.")
         ev("kauf", f"{'Short' if short else 'Long'} {name(s)} {h}x",
-           f"{eur(R['einsatz'])} zu {kurs(preis)} · Stop-Loss {kurs(p['sl'])} · Take-Profit {kurs(p['tp'])} · max. {halte} Min", o.get("grund", ""))
+           f"{eur(einsatz)} zu {kurs(preis)} · Stop-Loss {kurs(p['sl'])} · Take-Profit {kurs(p['tp'])} · max. {halte} Min", o.get("grund", ""))
     if not meld:
         meld.append("Die KI sieht gerade keinen Anlass zu handeln. " + st.get("news", {}).get("plan", ""))
         ev("info", "Kein neuer Trade", "Die KI sieht gerade keinen Anlass", st.get("news", {}).get("plan", ""))
@@ -600,6 +636,7 @@ def main():
     if not EREIGNISSE and meld:
         ev("info", meld[0][:90])
     st["ereignisse"] = EREIGNISSE[:12]
+    REGELN["einsatz"] = einsatz_jetzt(st, m) if m else REGELN.get("einsatz", 0)
     st["regeln"] = REGELN
     st["werte"] = {s: {"name": n, "klasse": k, "meine": s in MEINE} for s, (n, k) in WERTE.items()}
     st["eurusd"] = FX.get("USD")
