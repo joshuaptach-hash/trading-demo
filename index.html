@@ -916,7 +916,19 @@ document.addEventListener("visibilitychange", () => {if (!document.hidden){kurse
 // ---------- IBKR-Übungskonto: Stand kommt vom Ausführer auf Joshuas Mac über ntfy.sh ----------
 const IBKR = (() => {
   const URL_IB = `https://ntfy.sh/${KANAL}-ibkr/json?poll=1&since=12h`, KEY = "trading-demo-ibkr";
-  let D = null; try { D = JSON.parse(localStorage.getItem(KEY)); } catch(e) {}
+  // Nur bekannte Felder übernehmen: Zahlen als Zahlen, Texte als kurze Texte (der Kanal ist öffentlich lesbar und beschreibbar)
+  const Z = x => (typeof x === "number" && isFinite(x)) ? x : null;
+  const T = (x, n = 40) => typeof x === "string" ? x.slice(0, n) : "";
+  function sauber(j){
+    if (!j || j.v !== 1 || !Z(j.t)) return null;
+    const L = (a, n) => Array.isArray(a) ? a.slice(0, n) : [];
+    return {v: 1, t: j.t, status: T(j.status, 20), wert: Z(j.wert), start: Z(j.start), cash: Z(j.cash), heute: Z(j.heute) ?? 0,
+      pos: L(j.pos, 20).map(p => ({s: T(p?.s, 15), n: Z(p?.n) ?? 0, ek: Z(p?.ek) ?? 0, wert: Z(p?.wert) ?? 0, gv: Z(p?.gv) ?? 0})),
+      orders: L(j.orders, 12).map(o => ({s: T(o?.s, 15), art: T(o?.art, 10), typ: T(o?.typ, 8), n: Z(o?.n) ?? 0, preis: Z(o?.preis)})),
+      abschluesse: L(j.abschluesse, 8).map(a => ({tag: T(a?.tag, 10), s: T(a?.s, 15), ergebnis: Z(a?.ergebnis) ?? 0, verkauft: Z(a?.verkauft), preis: Z(a?.preis)})),
+      regeln: {betrag_je_trade: Z(j.regeln?.betrag_je_trade), max_positionen: Z(j.regeln?.max_positionen), tagesverlust_stopp: Z(j.regeln?.tagesverlust_stopp)}};
+  }
+  let D = null; try { D = sauber(JSON.parse(localStorage.getItem(KEY))); } catch(e) {}
   const vz = n => (n > 0 ? "+" : "") + eur(n);
   const kl = n => n > 0 ? "up" : n < 0 ? "down" : "";
   const alter = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "gerade eben" : m < 60 ? `vor ${m} Min` : m < 1440 ? `vor ${Math.round(m / 60)} Std` : `vor ${Math.round(m / 1440)} Tagen`; };
@@ -954,8 +966,8 @@ const IBKR = (() => {
         for (let i = zeilen.length - 1; i >= 0; i--){
           const e = JSON.parse(zeilen[i]);
           if (e.event !== "message") continue;
-          const j = JSON.parse(e.message);
-          if (j && j.v === 1 && (!D || !D.t || j.t >= D.t)){ D = j; try { localStorage.setItem(KEY, JSON.stringify(D)); } catch(x) {} }
+          const j = sauber(JSON.parse(e.message));
+          if (j && (!D || !D.t || j.t >= D.t)){ D = j; try { localStorage.setItem(KEY, JSON.stringify(D)); } catch(x) {} }
           break;
         }
       }
