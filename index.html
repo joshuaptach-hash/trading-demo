@@ -629,7 +629,8 @@ function render(){
   const G = R.grenzen || {};
   renderRisiko();
   renderLimit();
-  $("regeln").innerHTML = `<p>Startkapital ${eur(R.startkapital)} Spielgeld, ${eur(R.gebuehr)} Gebühr pro Order. Risikostufe <b>${esc(G.name || "Ausgewogen")}</b>: ${eur(R.einsatz)} Einsatz pro Trade, höchstens ${R.max_positionen} Positionen gleichzeitig.</p>
+  $("regeln").innerHTML = `<p>Startkapital ${eur(ST.start ?? R.startkapital)} Spielgeld. Risikostufe <b>${esc(G.name || "Ausgewogen")}</b>: ${G.anteil != null ? `${zahl(G.anteil)} % vom Depotwert pro Trade (gerade ${eur(R.einsatz)}, mindestens ${eur(R.min_einsatz ?? 5)})` : `${eur(R.einsatz)} Einsatz pro Trade`}, höchstens ${R.max_positionen} Positionen gleichzeitig. So passt sich der Bot an jede Depotgröße an, auch an 50 €.</p>
+  <p><b>Gebühren:</b> ${R.gebuehr_krypto_pct != null ? `Krypto ${zahl(R.gebuehr_krypto_pct)} % vom Einsatz je Order, Aktien und ETFs ${eur(R.gebuehr_aktie)} je Order wie bei Neobrokern. Aktien und ETFs handelt der Bot erst ab ${eur(R.aktie_ab_einsatz, 0)} Einsatz, sonst frisst die feste Gebühr den Gewinn.` : `${eur(R.gebuehr)} je Order.`}</p>
   <p><b>Die KI entscheidet:</b> Der Bot liest Welt-, Wirtschafts- und Kryptonews (BBC, Tagesschau, CNBC, CoinDesk) und Meldungen zu jedem Wert (Yahoo Finance). Eine KI (Claude) sieht dazu Kurse, Bargeld und offene Positionen und entscheidet selbst, ob sie kauft (Long) oder auf fallende Kurse setzt (Short), mit welchem Hebel, wo Stop-Loss und Take-Profit liegen, wie lange sie höchstens hält und wann sie wieder verkauft. Nichts zu tun ist erlaubt.</p>
   <p><b>Leitplanken der Stufe:</b> Hebel ${G.hebel_min ?? 1} bis ${G.hebel_max ?? "–"}x, Stop-Loss bis ${zahl(G.sl_max ?? 0)} %, Take-Profit bis ${zahl(G.tp_max ?? 0)} %, Haltedauer ${G.halte_min ?? "–"} Minuten bis ${Math.round((G.halte_max ?? 0) / 60)} Stunden. Stop-Loss, Take-Profit und Liquidation prüft der Bot selbst Minute für Minute. Aktien und ETFs nur zu Börsenzeiten, vor Börsenschluss wird geschlossen. Ohne KI eröffnet der Bot nichts Neues.</p>`;
 }
@@ -808,7 +809,7 @@ function renderRisiko(){
   if (RWUNSCH && (RWUNSCH.stufe === aktiv || Date.now() - RWUNSCH.ts > 12 * 3600e3)){RWUNSCH = null; try {localStorage.removeItem(RKEY);} catch(e) {}}
   const zeig = RWUNSCH?.stufe || aktiv, G = S[zeig];
   $("risiko").querySelectorAll("button").forEach(b => {b.classList.toggle("on", b.dataset.s === zeig); b.classList.toggle("wartet", !!RWUNSCH && b.dataset.s === zeig);});
-  $("risiko-info").innerHTML = (G ? `${G.pflicht ? "Handelt in jedem Lauf, auch bei schwachen Nachrichten. " : ""}Hebel ${G.hebel_min > 1 ? G.hebel_min + " bis " : "bis "}${G.hebel_max}x, Stop-Loss bis ${zahl(G.sl_max)} %, ${eur(G.einsatz)} Einsatz, höchstens ${G.max_positionen} Positionen.` : "")
+  $("risiko-info").innerHTML = (G ? `${G.pflicht ? "Handelt in jedem Lauf, auch bei schwachen Nachrichten. " : ""}Hebel ${G.hebel_min > 1 ? G.hebel_min + " bis " : "bis "}${G.hebel_max}x, Stop-Loss bis ${zahl(G.sl_max)} %, ${G.anteil != null ? zahl(G.anteil) + " % vom Depot je Trade" : eur(G.einsatz) + " Einsatz"}, höchstens ${G.max_positionen} Positionen.` : "")
     + (RWUNSCH ? "<small>Gespeichert. Der Bot übernimmt die Stufe bei seinem nächsten Lauf, offene Positionen laufen mit ihren Werten weiter.</small>" : "<small>Gilt für neue Trades. Die KI entscheidet innerhalb dieser Grenzen.</small>");
 }
 $("risiko").onclick = async e => {
