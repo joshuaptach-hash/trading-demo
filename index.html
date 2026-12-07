@@ -843,10 +843,13 @@ $("risiko").onclick = async e => {
   const stufe = b.dataset.s;
   if (stufe === (RWUNSCH?.stufe || ST?.regeln?.stufe || "ausgewogen")) return;
   $("risiko-info").innerHTML = "Wird gespeichert …";
+  const fuer = DEPOT, key = RKEY;   // Depot beim Klick festhalten, falls währenddessen umgeschaltet wird
   try {
-    const r = await fetch(`https://ntfy.sh/${KANAL}`, {method: "POST", body: JSON.stringify({aktion: "risiko", stufe, depot: DEPOT})});
+    const r = await fetch(`https://ntfy.sh/${KANAL}`, {method: "POST", body: JSON.stringify({aktion: "risiko", stufe, depot: fuer})});
     if (!r.ok) throw new Error(r.status);
-    RWUNSCH = {stufe, ts: Date.now()}; try {localStorage.setItem(RKEY, JSON.stringify(RWUNSCH));} catch(e) {}
+    const w = {stufe, ts: Date.now()}; try {localStorage.setItem(key, JSON.stringify(w));} catch(e) {}
+    if (fuer !== DEPOT) return;
+    RWUNSCH = w;
     renderRisiko();
   } catch(e) {$("risiko-info").textContent = "Speichern hat nicht geklappt. Bitte Internetverbindung prüfen und nochmal tippen.";}
 };
@@ -904,11 +907,14 @@ $("zeit-form").onsubmit = async e => {
   if (L.zeit_an && L.von === L.bis){ $("zeit-hinweis").textContent = "Von und bis dürfen nicht gleich sein."; return; }
   if (L.sichern_ab && L.sichern_ab <= (ST?.start || 1000)){ $("zeit-hinweis").textContent = `„Gewinn sichern“ muss über dem Startkapital von ${eur(ST?.start || 1000)} liegen.`; return; }
   $("zeit-hinweis").textContent = "Wird gespeichert …";
+  const fuer = DEPOT, key = LKEY;
   try {
-    const r = await fetch(`https://ntfy.sh/${KANAL}`, {method: "POST", body: JSON.stringify({aktion: "limit", ...L, depot: DEPOT})});
+    const r = await fetch(`https://ntfy.sh/${KANAL}`, {method: "POST", body: JSON.stringify({aktion: "limit", ...L, depot: fuer})});
     if (!r.ok) throw new Error(r.status);
-    LWUNSCH = {L, ts: Date.now()}; limitDirty = false;
-    try {localStorage.setItem(LKEY, JSON.stringify(LWUNSCH));} catch(e) {}
+    const w = {L, ts: Date.now()};
+    try {localStorage.setItem(key, JSON.stringify(w));} catch(e) {}
+    if (fuer !== DEPOT) return;
+    LWUNSCH = w; limitDirty = false;
     renderLimit();
   } catch(err) {$("zeit-hinweis").textContent = "Speichern hat nicht geklappt. Bitte Internetverbindung prüfen.";}
 };
