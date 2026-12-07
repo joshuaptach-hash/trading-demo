@@ -15,7 +15,7 @@ concurrency:
 jobs:
   lauf:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
 
@@ -33,34 +33,54 @@ jobs:
           git config user.name "trading-demo-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add meine_werte.json
-          [ -f einstellungen.json ] && git add einstellungen.json
+          git add einstellungen*.json depots.json 2>/dev/null || true
           git commit -q -m "Wünsche aus der App übernommen"
           git pull -q --rebase origin main
           git push -q
 
-      - name: Letzten Stand holen
-        run: |
-          if git fetch --depth=1 origin daten 2>/dev/null; then
-            git show origin/daten:state.json > state.json
-          else
-            echo "{}" > state.json
-          fi
-
       - name: Claude-Paket installieren
         run: pip install --quiet anthropic
 
-      - name: Bot ausführen (mit Nachrichten)
+      - name: Bot ausführen, einmal je Depot
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           KI_MODELL: ${{ vars.KI_MODELL }}
-        run: python bot/bot.py state.json meine_werte.json einstellungen.json
+        run: |
+          mkdir -p aus
+          if git fetch --depth=1 origin daten 2>/dev/null; then DATEN=1
+          else
+            rc=0; git ls-remote --exit-code origin daten >/dev/null 2>&1 || rc=$?
+            # 2 = GitHub erreichbar, Branch gibt es noch nicht (allererster Lauf). Alles andere: lieber abbrechen als zurücksetzen.
+            if [ "$rc" = 2 ]; then DATEN=0; else echo "Stand konnte nicht geholt werden, Abbruch (nichts wird überschrieben)"; exit 1; fi
+          fi
+          python werkzeuge/depots.py > depotliste.txt
+          cat depotliste.txt
+          while IFS='|' read -r id st ei start; do
+            echo "::group::Depot $id"
+            if [ "$DATEN" = 1 ] && git cat-file -e "origin/daten:$st" 2>/dev/null; then
+              git show "origin/daten:$st" > "$st"
+            elif [ "$DATEN" = 1 ] && [ "$id" = haupt ]; then
+              echo "state.json fehlt im Branch daten, Abbruch"; exit 1
+            else
+              echo "{}" > "$st"
+            fi
+            if python bot/bot.py "$st" meine_werte.json "$ei" "$start" < /dev/null; then
+              cp "$st" aus/
+            elif [ "$id" = haupt ]; then
+              echo "::endgroup::"; exit 1   # wie bisher: Hauptdepot kaputt, dann nichts speichern
+            else
+              echo "Depot $id: Fehler, alter Stand bleibt"
+              [ "$DATEN" = 1 ] && git show "origin/daten:$st" > "aus/$st" 2>/dev/null || true
+            fi
+            echo "::endgroup::"
+          done < depotliste.txt
 
       - name: Stand speichern (Branch daten)
         run: |
-          mkdir aus && cp state.json aus/ && cd aus
+          cd aus
           git init -q -b daten
           git config user.name "trading-demo-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add state.json
+          git add *.json
           git commit -q -m "Stand $(date -u +%Y-%m-%dT%H:%M)"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" daten
