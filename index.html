@@ -336,6 +336,20 @@ h2 small{font-size:14px}
 .ib-leer{color:var(--mute);font-size:14px;margin:6px 0}
 .ib-klein{color:var(--mute);font-size:12px;margin-top:10px}
 .up{color:var(--up)}.down{color:var(--down)}
+
+/* ===== Mehrere Depots (07.12.2026) ===== */
+.chips.depots{margin:0 0 14px}
+.chips.depots button{padding:6px 14px;font-size:14px}
+.chips.depots button.wartet{opacity:.55}
+.chips.depots button.plus{background:none;border:1px dashed var(--mute);color:var(--mute)}
+.depot-neu{display:flex;flex-direction:column;gap:10px;background:var(--s1);border-radius:14px;padding:14px;margin:0 0 16px}
+.depot-neu label{display:flex;align-items:center;gap:8px;font-weight:600}
+.depot-neu input{background:var(--s2);color:var(--ink);border:0;border-radius:8px;padding:7px 9px;font:inherit;font-weight:600}
+.depot-neu input[name=name]{flex:1;min-width:0}.depot-neu input[name=start]{width:110px}
+.depot-neu .chips{margin:0}.depot-neu .chips button{padding:5px 12px;font-size:13px;background:var(--s2)}
+.depot-neu small{color:var(--mute);font-size:12px;line-height:1.4}
+.dn-k{display:flex;gap:10px;align-items:center}.dn-k #dn-zu{color:var(--mute);font-weight:600}
+.depot-weg{margin-left:10px;font-size:12px;color:var(--down);font-weight:600;background:none}
 </style>
 </head>
 <body>
@@ -351,7 +365,15 @@ h2 small{font-size:14px}
   <div class="install" id="install"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>Als App installieren: unten auf <b>Teilen</b> tippen, dann <b>Zum Home-Bildschirm</b>.</span><button id="install-zu" aria-label="Hinweis schließen">×</button></div>
   <div class="spalten" id="spalten">
   <section class="panel" data-p="depot" data-name="Depot">
-  <div class="lbl">Demo-Depot · Spielgeld</div>
+  <div class="chips depots" id="depots"></div>
+  <form class="depot-neu" id="depot-neu" hidden autocomplete="off">
+    <label>Name <input name="name" maxlength="30" placeholder="z. B. Klein-Depot"></label>
+    <label>Startkapital <input name="start" type="number" min="10" max="100000" step="1" value="50" required> €</label>
+    <div class="chips dn-vorlagen"><button type="button" data-b="50">50 €</button><button type="button" data-b="100">100 €</button><button type="button" data-b="500">500 €</button><button type="button" data-b="1000">1.000 €</button></div>
+    <small>Neues Spielgeld-Depot mit eigener Risikostufe und eigenen Limits. Die beobachteten Werte (★ Meine) teilen sich alle Depots. Der Bot legt es bei seinem nächsten Lauf an. Jedes Depot fragt die KI extra, das braucht entsprechend mehr API-Guthaben. Höchstens 4 Depots.</small>
+    <div class="dn-k"><button type="submit" class="zeit-ok">Anlegen</button><button type="button" id="dn-zu">Abbrechen</button></div>
+  </form>
+  <div class="lbl"><span id="depot-name">Demo-Depot</span> · Spielgeld<button type="button" class="depot-weg" id="depot-weg" hidden>Depot löschen</button></div>
   <div class="big" id="wert">–</div>
   <div class="chg" id="chg"></div>
   <div class="chart" id="chart"></div>
@@ -452,7 +474,10 @@ const lokal = ["localhost", "127.0.0.1"].includes(location.hostname);
 const owner = lokal ? "joshuaptach-hash" : location.hostname.split(".")[0], repo = lokal ? "krypto-demo" : (location.pathname.split("/")[1] || "krypto-demo");
 const KANAL = "trading-demo-2851473014d96c49";  // Briefkasten für Speicher-Wünsche (ntfy.sh), der Bot holt sie alle 5 Minuten ab
 const MEINE_URL = lokal ? "meine_werte.json" : `https://raw.githubusercontent.com/${owner}/${repo}/main/meine_werte.json`;
-const STAND_URL = lokal ? "state.json" : `https://raw.githubusercontent.com/${owner}/${repo}/daten/state.json`;
+const DEPOTS_URL = lokal ? "depots.json" : `https://raw.githubusercontent.com/${owner}/${repo}/main/depots.json`;
+let DEPOT = (() => {try {return localStorage.getItem("trading-demo-depot") || "haupt";} catch(e) {return "haupt";}})();
+const dkey = k => DEPOT === "haupt" ? k : `${k}-${DEPOT}`;   // Merker je Depot (Risiko- und Limit-Wünsche)
+const standUrl = () => {const f = DEPOT === "haupt" ? "state.json" : `state-${DEPOT}.json`; return lokal ? f : `https://raw.githubusercontent.com/${owner}/${repo}/daten/${f}`;};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const eur = (n, d = 2) => (n ?? 0).toLocaleString("de-DE", {style: "currency", currency: "EUR", minimumFractionDigits: d, maximumFractionDigits: d});
@@ -475,7 +500,8 @@ const preisVon = s => PREIS[s] ?? ST?.markt?.[s]?.preis;
 function posWert(p){const pr = preisVon(p.s) ?? p.kurs, d = p.menge * pr - p.einsatz * p.hebel; return Math.max(0, p.einsatz + (p.short ? -d : d));}
 
 async function standLaden(){
-  try {const r = await fetch(STAND_URL + "?t=" + Date.now(), {cache: "no-store"}); if (r.ok){const j = await r.json(); if (j && j.start) ST = j;}} catch(e) {}
+  const fuer = DEPOT;
+  try {const r = await fetch(standUrl() + "?t=" + Date.now(), {cache: "no-store"}); if (r.ok && fuer === DEPOT){const j = await r.json(); if (j && j.start && fuer === DEPOT) ST = j;}} catch(e) {}
   render();
 }
 async function kurseLaden(){
@@ -802,7 +828,7 @@ function fxPruefen(){
 // Zum Ausprobieren: Seite mit ?fx=demo öffnen
 if (new URLSearchParams(location.search).get("fx") === "demo")
   ["kauf", "tp", "sl", "liq"].forEach((a, i) => setTimeout(() => FX.spielen(a, {kauf: "⚡ Long Bitcoin 20x eröffnet", tp: "Bitcoin: +12,40 €", sl: "Ethereum: −8,10 €", liq: "💥 Dogecoin liquidiert"}[a], document.querySelector(".notiz")), 400 + i * 1400));
-const RKEY = "trading-demo-risiko";
+let RKEY = dkey("trading-demo-risiko");
 let RWUNSCH = (() => {try {return JSON.parse(localStorage.getItem(RKEY)) || null;} catch(e) {return null;}})();
 function renderRisiko(){
   const R = ST?.regeln || {}, aktiv = R.stufe || "ausgewogen", S = R.stufen || {};
@@ -818,14 +844,14 @@ $("risiko").onclick = async e => {
   if (stufe === (RWUNSCH?.stufe || ST?.regeln?.stufe || "ausgewogen")) return;
   $("risiko-info").innerHTML = "Wird gespeichert …";
   try {
-    const r = await fetch(`https://ntfy.sh/${KANAL}`, {method: "POST", body: JSON.stringify({aktion: "risiko", stufe})});
+    const r = await fetch(`https://ntfy.sh/${KANAL}`, {method: "POST", body: JSON.stringify({aktion: "risiko", stufe, depot: DEPOT})});
     if (!r.ok) throw new Error(r.status);
     RWUNSCH = {stufe, ts: Date.now()}; try {localStorage.setItem(RKEY, JSON.stringify(RWUNSCH));} catch(e) {}
     renderRisiko();
   } catch(e) {$("risiko-info").textContent = "Speichern hat nicht geklappt. Bitte Internetverbindung prüfen und nochmal tippen.";}
 };
 // Handelszeit und Tageslimits: gehen wie die Risikostufe über ntfy an den Bot (werkzeuge/wuensche.py)
-const LKEY = "trading-demo-limit", LFELDER = ["zeit_an", "von", "bis", "max_trades", "stopp_gewinne", "tagesziel", "verlustgrenze", "schliessen", "sichern_ab"];
+let LKEY = dkey("trading-demo-limit"); const LFELDER = ["zeit_an", "von", "bis", "max_trades", "stopp_gewinne", "tagesziel", "verlustgrenze", "schliessen", "sichern_ab"];
 const LSTD = {zeit_an: false, von: "09:00", bis: "12:00", max_trades: 0, stopp_gewinne: 0, tagesziel: 0, verlustgrenze: 0, schliessen: false, sichern_ab: 0};
 const VORLAGEN = {
   day: {zeit_an: true, von: "09:00", bis: "12:00", max_trades: 3, stopp_gewinne: 1, tagesziel: 0, verlustgrenze: 50, schliessen: true, sichern_ab: 0},
@@ -879,7 +905,7 @@ $("zeit-form").onsubmit = async e => {
   if (L.sichern_ab && L.sichern_ab <= (ST?.start || 1000)){ $("zeit-hinweis").textContent = `„Gewinn sichern“ muss über dem Startkapital von ${eur(ST?.start || 1000)} liegen.`; return; }
   $("zeit-hinweis").textContent = "Wird gespeichert …";
   try {
-    const r = await fetch(`https://ntfy.sh/${KANAL}`, {method: "POST", body: JSON.stringify({aktion: "limit", ...L})});
+    const r = await fetch(`https://ntfy.sh/${KANAL}`, {method: "POST", body: JSON.stringify({aktion: "limit", ...L, depot: DEPOT})});
     if (!r.ok) throw new Error(r.status);
     LWUNSCH = {L, ts: Date.now()}; limitDirty = false;
     try {localStorage.setItem(LKEY, JSON.stringify(LWUNSCH));} catch(e) {}
@@ -912,6 +938,86 @@ setInterval(() => {if (!document.hidden) standLaden();}, 60000);
 setInterval(() => {if (!document.hidden) kurvenLaden();}, 60000);
 setInterval(status, 1000);
 document.addEventListener("visibilitychange", () => {if (!document.hidden){kurseLaden(); standLaden();}});
+
+// ---------- Mehrere Depots: Auswahl, neu anlegen, löschen (Wünsche gehen wie alles andere über ntfy an den Bot) ----------
+const Depots = (() => {
+  const WKEY = "trading-demo-depots-wartend", MAX = 4;
+  let LISTE = [{id: "haupt", name: "Hauptdepot", start: 1000}];
+  let WART = (() => {try {const w = JSON.parse(localStorage.getItem(WKEY)); return Array.isArray(w) ? w : [];} catch(e) {return [];}})();
+  const merken = () => {try {localStorage.setItem(WKEY, JSON.stringify(WART));} catch(e) {}};
+  const gueltig = d => d && typeof d.id === "string" && /^d[a-z0-9]{6}$/.test(d.id) && typeof d.start === "number" && isFinite(d.start);
+  const alle = () => {
+    const l = LISTE.filter(d => !WART.some(w => w.aktion === "weg" && w.id === d.id));
+    WART.filter(w => w.aktion === "neu" && !l.some(d => d.id === w.id)).forEach(w => l.push({...w, wartet: true}));
+    return l;
+  };
+  function zeigen(){
+    const l = alle();
+    if (!l.some(d => d.id === DEPOT)) wechseln("haupt", true);
+    const akt = l.find(d => d.id === DEPOT) || l[0];
+    $("depots").innerHTML = l.map(d => `<button type="button" data-d="${esc(d.id)}" class="${d.id === DEPOT ? "on" : ""} ${d.wartet ? "wartet" : ""}" title="${d.wartet ? "Wird beim nächsten Bot-Lauf angelegt" : "Startkapital " + esc(eur(d.start, 0))}">${esc(d.name)}</button>`).join("")
+      + (l.length < MAX ? `<button type="button" class="plus" data-d="+">+ Neues Depot</button>` : "");
+    $("depot-name").textContent = (akt?.name || "Demo-Depot") + (akt?.wartet ? " (wird angelegt)" : "");
+    $("depot-weg").hidden = DEPOT === "haupt";
+  }
+  function wechseln(id, still){
+    if (id === DEPOT) return;
+    DEPOT = id; try {localStorage.setItem("trading-demo-depot", id);} catch(e) {}
+    RKEY = dkey("trading-demo-risiko"); LKEY = dkey("trading-demo-limit");
+    try {RWUNSCH = JSON.parse(localStorage.getItem(RKEY)) || null;} catch(e) {RWUNSCH = null;}
+    try {LWUNSCH = JSON.parse(localStorage.getItem(LKEY)) || null;} catch(e) {LWUNSCH = null;}
+    limitDirty = false; ST = null;
+    if (!still){zeigen(); render(); standLaden();}
+  }
+  async function senden(nachricht){
+    const r = await fetch(`https://ntfy.sh/${KANAL}`, {method: "POST", body: JSON.stringify(nachricht)});
+    if (!r.ok) throw new Error(r.status);
+  }
+  async function laden(){
+    try {
+      const r = await fetch(DEPOTS_URL + "?t=" + Date.now(), {cache: "no-store"});
+      if (r.ok){const j = await r.json(); if (Array.isArray(j)) LISTE = [{id: "haupt", name: "Hauptdepot", start: 1000}, ...j.filter(gueltig).slice(0, MAX - 1).map(d => ({id: d.id, name: String(d.name || "Depot").slice(0, 30), start: d.start}))];}
+      else if (r.status === 404) LISTE = [{id: "haupt", name: "Hauptdepot", start: 1000}];
+    } catch(e) {}
+    // erledigte oder zu alte Wünsche vergessen
+    WART = WART.filter(w => Date.now() - w.ts < 12 * 3600e3 && (w.aktion === "neu" ? !LISTE.some(d => d.id === w.id) : LISTE.some(d => d.id === w.id)));
+    merken(); zeigen();
+  }
+  $("depots").onclick = e => {
+    const b = e.target.closest("button[data-d]"); if (!b) return;
+    if (b.dataset.d === "+"){ $("depot-neu").hidden = !$("depot-neu").hidden; return; }
+    $("depot-neu").hidden = true; wechseln(b.dataset.d);
+  };
+  $("depot-neu").querySelector(".dn-vorlagen").onclick = e => { const b = e.target.closest("button[data-b]"); if (b) $("depot-neu").elements.start.value = b.dataset.b; };
+  $("dn-zu").onclick = () => { $("depot-neu").hidden = true; };
+  $("depot-neu").onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, start = Math.round(Math.max(10, Math.min(100000, +f.elements.start.value || 0)) * 100) / 100;
+    const name = (f.elements.name.value.trim().replace(/[^\p{L}\p{N} .,&()+€'\/-]/gu, "") || `Depot ${start.toLocaleString("de-DE")} €`).slice(0, 30);
+    const id = "d" + Array.from(crypto.getRandomValues(new Uint8Array(6)), x => "abcdefghijklmnopqrstuvwxyz0123456789"[x % 36]).join("");
+    if (alle().length >= MAX){ FX.toast(`Höchstens ${MAX} Depots`); return; }
+    try {
+      await senden({aktion: "depot_neu", id, name, start});
+      WART.push({aktion: "neu", id, name, start, ts: Date.now()}); merken();
+      f.hidden = true; f.reset();
+      wechseln(id);
+      FX.toast(`${name} wird beim nächsten Bot-Lauf angelegt`);
+    } catch(x) { FX.toast("Hat nicht geklappt, bitte nochmal versuchen"); }
+  };
+  $("depot-weg").onclick = async () => {
+    const d = alle().find(x => x.id === DEPOT);
+    if (!d || d.id === "haupt" || !confirm(`„${d.name}“ löschen? Stand und Verlauf dieses Spielgeld-Depots sind danach weg.`)) return;
+    try {
+      if (d.wartet) WART = WART.filter(w => w.id !== d.id);
+      await senden({aktion: "depot_loeschen", id: d.id});
+      if (!d.wartet) WART.push({aktion: "weg", id: d.id, ts: Date.now()});
+      merken(); wechseln("haupt");
+      FX.toast(`${d.name} wird beim nächsten Bot-Lauf gelöscht`);
+    } catch(x) { FX.toast("Hat nicht geklappt, bitte nochmal versuchen"); }
+  };
+  zeigen(); laden(); setInterval(() => {if (!document.hidden) laden();}, 120000);
+  return {laden};
+})();
 
 // ---------- IBKR-Übungskonto: Stand kommt vom Ausführer auf Joshuas Mac über ntfy.sh ----------
 const IBKR = (() => {
