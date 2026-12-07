@@ -524,6 +524,10 @@ def ki_handeln(st, m, jetzt, ent, erlaubt=True, rest=None, pause_grund=""):
         geb = gebuehr(d["klasse"], einsatz)
         if d["klasse"] != "krypto" and einsatz + geb > st["bargeld"]:
             einsatz = round(st["bargeld"] - geb, 2)  # feste Gebühr passt sonst nicht mehr ins Bargeld
+        if einsatz < R["min_einsatz"] or (d["klasse"] != "krypto" and einsatz < R["aktie_ab_einsatz"]):
+            meld.append(f"{name(s)} übersprungen: zu wenig Bargeld für einen sinnvollen Einsatz.")
+            ev("info", f"{name(s)} nicht gehandelt", "zu wenig Bargeld")
+            continue
         if len(st["positionen"]) >= R["max_positionen"] or not einsatz or st["bargeld"] < einsatz + geb:
             meld.append("Weitere KI-Ideen übersprungen: keine freien Plätze oder zu wenig Spielgeld.")
             ev("info", "Weitere KI-Ideen übersprungen", "keine freien Plätze oder zu wenig Spielgeld")
