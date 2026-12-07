@@ -32,9 +32,8 @@ jobs:
         run: |
           git config user.name "trading-demo-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add meine_werte.json
-          git add einstellungen*.json depots.json 2>/dev/null || true
-          git commit -q -m "Wünsche aus der App übernommen"
+          for f in meine_werte.json einstellungen*.json depots.json; do [ -f "$f" ] && git add "$f"; done
+          git diff --cached --quiet || git commit -q -m "Wünsche aus der App übernommen"
           git pull -q --rebase origin main
           git push -q
 
@@ -70,7 +69,7 @@ jobs:
               echo "::endgroup::"; exit 1   # wie bisher: Hauptdepot kaputt, dann nichts speichern
             else
               echo "Depot $id: Fehler, alter Stand bleibt"
-              [ "$DATEN" = 1 ] && git show "origin/daten:$st" > "aus/$st" 2>/dev/null || true
+              if [ "$DATEN" = 1 ] && git cat-file -e "origin/daten:$st" 2>/dev/null; then git show "origin/daten:$st" > "aus/$st"; fi
             fi
             echo "::endgroup::"
           done < depotliste.txt
