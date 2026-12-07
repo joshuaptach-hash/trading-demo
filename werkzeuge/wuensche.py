@@ -13,6 +13,9 @@ Außerdem die Risikostufe des Bots ({"aktion": "risiko", "stufe": "vorsichtig"|"
 gespeichert in einstellungen.json. Die letzte Nachricht gewinnt.
 Außerdem Handelszeit und Tageslimits ({"aktion": "limit", "zeit_an", "von", "bis", "max_trades", "stopp_gewinne",
 "tagesziel", "verlustgrenze", "schliessen", "sichern_ab"}), gespeichert unter "limit". Auch hier gewinnt die letzte Nachricht.
+Mehrere Depots: risiko- und limit-Nachrichten tragen "depot" (fehlt = Hauptdepot) und landen in
+einstellungen-<id>.json. {"aktion": "depot_neu", "id": "d" + 6 Zeichen, "name", "start"} legt ein Depot in depots.json an,
+{"aktion": "depot_loeschen", "id"} entfernt es (nie das Hauptdepot). Höchstens 4 Depots.
 Schreibt meine_werte.json und einstellungen.json nur bei Änderungen und gibt dann 'geaendert=1' in GITHUB_OUTPUT aus.
 """
 import json
@@ -20,6 +23,8 @@ import os
 import re
 import urllib.request
 from pathlib import Path
+
+import depots as depotmodul
 
 KANAL = "trading-demo-2851473014d96c49"
 DATEI = Path("meine_werte.json")
@@ -72,24 +77,54 @@ def main():
     krypto_ok = {}
     liste = json.loads(DATEI.read_text()) if DATEI.exists() else []
     vorher = json.dumps(liste)
-    try:
-        einst = json.loads(EINSTELLUNGEN.read_text())
-    except Exception:
-        einst = {}
-    einst_vorher = json.dumps(einst, sort_keys=True)
+    dep = depotmodul.laden()
+    dep_vorher = json.dumps(dep)
+    E, E_vorher = {}, {}   # Einstellungen je Depot-ID, erst bei Bedarf geladen
+
+    def einst_von(i):
+        if i not in E:
+            pfad = Path(depotmodul.dateien(i)[1])
+            try:
+                E[i] = json.loads(pfad.read_text())
+            except Exception:
+                E[i] = {}
+            E_vorher[i] = json.dumps(E[i], sort_keys=True)
+        return E[i]
+
     log = []
     for zeit, _, e in nachrichten():
         if not isinstance(e, dict):
             continue
-        if e.get("aktion") == "risiko":
-            if e.get("stufe") in STUFEN and zeit >= einst.get("seit", 0):
-                einst = {**einst, "stufe": e["stufe"], "seit": zeit}
+        a = e.get("aktion")
+        if a == "depot_neu":
+            i = str(e.get("id", ""))
+            if re.fullmatch(r"d[a-z0-9]{6}", i) and not any(d["id"] == i for d in dep) and len(dep) < depotmodul.MAX:
+                try:
+                    start = round(max(10.0, min(100000.0, float(e.get("start")))), 2)
+                except (TypeError, ValueError):
+                    continue
+                name = re.sub(r"[^\w .,&()+€'/-]", "", str(e.get("name", "")))[:30].strip() or f"Depot {start:.0f} €"
+                dep.append({"id": i, "name": name, "start": start})
+                log.append(f"Depot neu: {name} ({start:.2f} €)")
             continue
-        if e.get("aktion") == "limit":
-            if zeit >= einst.get("limit_seit", 0):
+        if a == "depot_loeschen":
+            i = str(e.get("id", ""))
+            if i != "haupt" and any(d["id"] == i for d in dep):
+                dep = [d for d in dep if d["id"] != i]
+                log.append(f"Depot gelöscht: {i}")
+            continue
+        if a in ("risiko", "limit"):
+            i = str(e.get("depot") or "haupt")
+            if not any(d["id"] == i for d in dep):
+                continue
+            einst = einst_von(i)
+            if a == "risiko":
+                if e.get("stufe") in STUFEN and zeit >= einst.get("seit", 0):
+                    E[i] = {**einst, "stufe": e["stufe"], "seit": zeit}
+            elif zeit >= einst.get("limit_seit", 0):
                 L = limit_pruefen(e)
                 if L is not None:
-                    einst = {**einst, "limit": L, "limit_seit": zeit}
+                    E[i] = {**einst, "limit": L, "limit_seit": zeit}
             continue
         aktion, sym, typ = str(e.get("aktion", "")), str(e.get("symbol", "")).upper().strip(), str(e.get("typ", ""))
         if aktion not in ("hinzufuegen", "entfernen") or typ not in ("aktie", "etf", "krypto"):
@@ -121,10 +156,15 @@ def main():
         elif aktion == "entfernen" and drin:
             liste = [x for x in liste if x["symbol"] != sym]
             log.append(f"- {sym}")
-    einst_neu = json.dumps(einst, sort_keys=True) != einst_vorher
-    if einst_neu:
-        EINSTELLUNGEN.write_text(json.dumps(einst, ensure_ascii=False, indent=1) + "\n")
-        log.append(f"Einstellungen: Stufe {einst.get('stufe', '-')}, Limit {einst.get('limit', '-')}")
+    einst_neu = False
+    for i, einst in E.items():
+        if json.dumps(einst, sort_keys=True) != E_vorher[i]:
+            Path(depotmodul.dateien(i)[1]).write_text(json.dumps(einst, ensure_ascii=False, indent=1) + "\n")
+            log.append(f"Einstellungen {i}: Stufe {einst.get('stufe', '-')}, Limit {einst.get('limit', '-')}")
+            einst_neu = True
+    if json.dumps(dep) != dep_vorher:
+        depotmodul.DATEI.write_text(json.dumps([d for d in dep if d["id"] != "haupt"], ensure_ascii=False, indent=1) + "\n")
+        einst_neu = True
     geaendert = json.dumps(liste) != vorher
     if geaendert:
         DATEI.write_text(json.dumps(liste, ensure_ascii=False, indent=1) + "\n")
