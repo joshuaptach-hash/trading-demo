@@ -1034,11 +1034,12 @@ const IBKR = (() => {
   function sauber(j){
     if (!j || j.v !== 1 || !Z(j.t)) return null;
     const L = (a, n) => Array.isArray(a) ? a.slice(0, n) : [];
-    return {v: 1, t: j.t, status: T(j.status, 20), wert: Z(j.wert), start: Z(j.start), cash: Z(j.cash), heute: Z(j.heute) ?? 0,
+    return {v: 1, t: j.t, status: T(j.status, 20), wert: Z(j.wert), start: Z(j.start), cash: Z(j.cash), heute: Z(j.heute) ?? 0, konto_wert: Z(j.konto_wert),
       pos: L(j.pos, 20).map(p => ({s: T(p?.s, 15), n: Z(p?.n) ?? 0, ek: Z(p?.ek) ?? 0, wert: Z(p?.wert) ?? 0, gv: Z(p?.gv) ?? 0})),
       orders: L(j.orders, 12).map(o => ({s: T(o?.s, 15), art: T(o?.art, 10), typ: T(o?.typ, 8), n: Z(o?.n) ?? 0, preis: Z(o?.preis)})),
       abschluesse: L(j.abschluesse, 8).map(a => ({tag: T(a?.tag, 10), s: T(a?.s, 15), ergebnis: Z(a?.ergebnis) ?? 0, verkauft: Z(a?.verkauft), preis: Z(a?.preis)})),
-      regeln: {betrag_je_trade: Z(j.regeln?.betrag_je_trade), max_positionen: Z(j.regeln?.max_positionen), tagesverlust_stopp: Z(j.regeln?.tagesverlust_stopp)}};
+      regeln: {betrag_je_trade: Z(j.regeln?.betrag_je_trade), max_positionen: Z(j.regeln?.max_positionen), tagesverlust_stopp: Z(j.regeln?.tagesverlust_stopp),
+               budget: Z(j.regeln?.budget), anteil: Z(j.regeln?.anteil)}};
   }
   let D = null; try { D = sauber(JSON.parse(localStorage.getItem(KEY))); } catch(e) {}
   const vz = n => (n > 0 ? "+" : "") + eur(n);
@@ -1054,7 +1055,7 @@ const IBKR = (() => {
     const diff = D.start && D.wert != null ? D.wert - D.start : null;
     let h = `<div class="ib-kopf"><span class="ib-wert">${D.wert != null ? eur(D.wert) : "–"}</span>` +
       (diff != null ? `<span class="ib-chg ${kl(diff)}">${vz(diff)} (${(diff / D.start * 100).toFixed(2).replace(".", ",")} %)</span>` : "") + `</div>` +
-      `<div class="ib-status ${st[0]}"><i></i>${st[1]} · Testgeld, echte Orders auf Xetra</div>`;
+      `<div class="ib-status ${st[0]}"><i></i>${st[1]} · ${D.regeln?.budget ? `Budget ${eur(D.regeln.budget, 0)} ` : ""}Testgeld, echte Orders auf Xetra</div>`;
     h += `<div class="ib-unter">Positionen</div>`;
     h += (D.pos || []).length ? D.pos.map(p => `<div class="row">${ava(p.s)}<div class="mid"><b>${esc(p.s.replace(".DE", ""))}</b><small>${p.n} Stück · Kauf ${eur(p.ek)}</small></div>` +
       `<div class="right"><b>${eur(p.wert)}</b><small class="${kl(p.gv)}">${vz(p.gv)}</small></div></div>`).join("")
@@ -1065,9 +1066,14 @@ const IBKR = (() => {
       `<div class="row">${ava(a.s)}<div class="mid"><b>${esc(String(a.s).replace(".DE", ""))}</b><small>${esc(String(a.tag || "").split("-").reverse().join("."))}${a.verkauft ? ` · ${a.verkauft} Stück` : ""}${a.preis ? ` zu ${eur(a.preis)}` : ""}</small></div>` +
       `<div class="right"><b class="${kl(a.ergebnis)}">${vz(a.ergebnis || 0)}</b></div></div>`).join("");
     const R = D.regeln || {};
-    h += `<p class="ib-klein">Heute: <span class="${kl(D.heute)}">${vz(D.heute || 0)}</span> · Bargeld ${D.cash != null ? eur(D.cash) : "–"}` +
-      (R.betrag_je_trade ? ` · ${eur(R.betrag_je_trade, 0)} je Trade, höchstens ${R.max_positionen} Positionen, Stopp bei ${eur(R.tagesverlust_stopp, 0)} Tagesverlust` : "") +
-      `. Nur Xetra, nur Long, kein Hebel.</p>`;
+    const anteil = R.anteil != null ? `${String(R.anteil).replace(".", ",")} %` : "der Anteil der Bot-Stufe";
+    h += R.budget
+      ? `<p class="ib-klein">Heute: <span class="${kl(D.heute)}">${vz(D.heute || 0)}</span> · Frei ${D.cash != null ? eur(D.cash) : "–"}` +
+        ` · Einsatz je Trade ${anteil} vom Budget, nur ganze Stücke, höchstens ${R.max_positionen} Positionen, Stopp bei ${eur(R.tagesverlust_stopp, 0)} Tagesverlust` +
+        `. Nur Xetra, nur Long, kein Hebel. Ergebnisse nach geschätzten Gebühren.${D.konto_wert != null ? ` Übungskonto gesamt: ${eur(D.konto_wert, 0)}.` : ""}</p>`
+      : `<p class="ib-klein">Heute: <span class="${kl(D.heute)}">${vz(D.heute || 0)}</span> · Bargeld ${D.cash != null ? eur(D.cash) : "–"}` +
+        (R.betrag_je_trade ? ` · ${eur(R.betrag_je_trade, 0)} je Trade, höchstens ${R.max_positionen} Positionen, Stopp bei ${eur(R.tagesverlust_stopp, 0)} Tagesverlust` : "") +
+        `. Nur Xetra, nur Long, kein Hebel.</p>`;
     box.innerHTML = h;
   }
   async function laden(){
