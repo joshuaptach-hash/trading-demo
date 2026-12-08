@@ -335,6 +335,10 @@ h2 small{font-size:14px}
 .ib-unter{font-size:13px;font-weight:600;color:var(--mute);margin:14px 0 2px;text-transform:uppercase;letter-spacing:.04em}
 .ib-leer{color:var(--mute);font-size:14px;margin:6px 0}
 .ib-klein{color:var(--mute);font-size:12px;margin-top:10px}
+.ib-links{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 0}
+.ib-links a{flex:1 1 150px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:11px 14px;border-radius:12px;background:var(--s1);color:var(--ink);font-weight:700;font-size:15px;text-decoration:none}
+.ib-links a.haupt{background:var(--ink);color:var(--bg)}
+html.maus .ib-links a:hover{opacity:.85}
 .up{color:var(--up)}.down{color:var(--down)}
 
 /* ===== Mehrere Depots (07.12.2026) ===== */
@@ -414,6 +418,11 @@ h2 small{font-size:14px}
   <section class="panel" data-p="ibkr" data-name="IBKR-Übungskonto">
   <h2>IBKR-Übungskonto<small id="ib-stand"></small></h2>
   <div id="ibkr"><p class="ib-leer">Wird geladen …</p></div>
+  <div class="ib-links">
+    <a class="haupt" href="https://www.interactivebrokers.ie/de/home.php" target="_blank" rel="noopener noreferrer">Konto eröffnen ↗</a>
+    <a href="https://www.interactivebrokers.com/portal/" target="_blank" rel="noopener noreferrer">Einzahlen ↗</a>
+  </div>
+  <p class="ib-klein">Beide Knöpfe öffnen nur die Seite von Interactive Brokers. Anmelden, Ausweis prüfen und Geld überweisen machst du dort selbst, die Trading-Demo sieht davon nichts. Einzahlen: im Kundenportal unter Überweisungen → Einzahlung.</p>
   </section>
   <section class="panel" data-p="maerkte" data-name="Märkte">
   <h2>Märkte</h2>
