@@ -339,6 +339,12 @@ h2 small{font-size:14px}
 .ib-links a{flex:1 1 150px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:11px 14px;border-radius:12px;background:var(--s1);color:var(--ink);font-weight:700;font-size:15px;text-decoration:none}
 .ib-links a.haupt{background:var(--ink);color:var(--bg)}
 html.maus .ib-links a:hover{opacity:.85}
+/* IBKR-Echtgeld, nur lesend über geheimen Kanal (12.12.2026) */
+.ib-kanal{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}
+.ib-kanal input{flex:1 1 200px;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--s1);background:var(--s1);color:var(--ink);font:inherit;font-size:15px}
+.ib-kanal button,.ib-trennen{padding:10px 14px;border-radius:10px;border:0;background:var(--ink);color:var(--bg);font-weight:700;font-size:15px;cursor:pointer}
+.ib-trennen{background:none;color:var(--mute);padding:0;font-size:12px;font-weight:600;text-decoration:underline}
+.ib-hinweis{color:var(--down);font-size:13px;margin:8px 0 0}
 .up{color:var(--up)}.down{color:var(--down)}
 
 /* ===== Mehrere Depots (07.12.2026) ===== */
@@ -423,6 +429,10 @@ html.maus .ib-links a:hover{opacity:.85}
     <a href="https://www.interactivebrokers.com/portal/" target="_blank" rel="noopener noreferrer">Einzahlen ↗</a>
   </div>
   <p class="ib-klein">Beide Knöpfe öffnen nur die Seite von Interactive Brokers. Anmelden, Ausweis prüfen und Geld überweisen machst du dort selbst, die Trading-Demo sieht davon nichts. Einzahlen: im Kundenportal unter Überweisungen → Einzahlung.</p>
+  </section>
+  <section class="panel" data-p="ibkrecht" data-name="IBKR-Echtgeld">
+  <h2>IBKR-Echtgeld<small id="ibe-stand"></small></h2>
+  <div id="ibkrecht"><p class="ib-leer">Wird geladen …</p></div>
   </section>
   <section class="panel" data-p="maerkte" data-name="Märkte">
   <h2>Märkte</h2>
@@ -1034,16 +1044,19 @@ const Depots = (() => {
   return {laden};
 })();
 
-// ---------- IBKR-Übungskonto: Stand kommt vom Ausführer auf Joshuas Mac über ntfy.sh ----------
-const IBKR = (() => {
-  const URL_IB = `https://ntfy.sh/${KANAL}-ibkr/json?poll=1&since=12h`, KEY = "trading-demo-ibkr";
+// ---------- IBKR-Übungskonto und IBKR-Echtgeld: Stand kommt vom Ausführer auf Joshuas Mac über ntfy.sh ----------
+// Echtgeld (seit 12.12.2026): nur lesend und nur über einen geheimen Kanal, den man einmal auf dem Gerät einträgt.
+// Der Kanalname steht nie in dieser Datei (das Repo ist öffentlich), nur im localStorage des Geräts.
+function ibBereich(o){
+  const KEY = o.key, echt = !!o.echt;
   // Nur bekannte Felder übernehmen: Zahlen als Zahlen, Texte als kurze Texte (der Kanal ist öffentlich lesbar und beschreibbar)
   const Z = x => (typeof x === "number" && isFinite(x)) ? x : null;
   const T = (x, n = 40) => typeof x === "string" ? x.slice(0, n) : "";
   function sauber(j){
     if (!j || j.v !== 1 || !Z(j.t)) return null;
     const L = (a, n) => Array.isArray(a) ? a.slice(0, n) : [];
-    return {v: 1, t: j.t, status: T(j.status, 20), wert: Z(j.wert), start: Z(j.start), cash: Z(j.cash), heute: Z(j.heute) ?? 0, konto_wert: Z(j.konto_wert),
+    if (echt !== (j.modus === "echtgeld")) return null;
+    return {v: 1, t: j.t, modus: T(j.modus, 10), status: T(j.status, 20), wert: Z(j.wert), start: Z(j.start), cash: Z(j.cash), heute: Z(j.heute) ?? 0, konto_wert: Z(j.konto_wert),
       pos: L(j.pos, 20).map(p => ({s: T(p?.s, 15), n: Z(p?.n) ?? 0, ek: Z(p?.ek) ?? 0, wert: Z(p?.wert) ?? 0, gv: Z(p?.gv) ?? 0})),
       orders: L(j.orders, 12).map(o => ({s: T(o?.s, 15), art: T(o?.art, 10), typ: T(o?.typ, 8), n: Z(o?.n) ?? 0, preis: Z(o?.preis)})),
       abschluesse: L(j.abschluesse, 8).map(a => ({tag: T(a?.tag, 10), s: T(a?.s, 15), ergebnis: Z(a?.ergebnis) ?? 0, verkauft: Z(a?.verkauft), preis: Z(a?.preis)})),
@@ -1056,15 +1069,17 @@ const IBKR = (() => {
   const alter = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "gerade eben" : m < 60 ? `vor ${m} Min` : m < 1440 ? `vor ${Math.round(m / 60)} Std` : `vor ${Math.round(m / 1440)} Tagen`; };
   const TYP = {LMT: "Limit", STP: "Stop-Loss", MKT: "Markt", TRAIL: "Trailing-Stop"};
   function zeigen(){
-    const box = $("ibkr"); if (!box) return;
-    if (!D || !D.t){ $("ib-stand").textContent = ""; box.innerHTML = `<p class="ib-leer">Noch kein Stand. Sobald der Ausführer auf dem Mac läuft, erscheinen hier alle 5 Minuten Kontowert, Positionen und Orders.</p>`; return; }
+    const box = $(o.box); if (!box) return;
+    if (echt && !o.url()){ $(o.stand).textContent = ""; box.innerHTML = `<p class="ib-leer">Zeigt den Stand deines echten IBKR-Kontos, nur zum Ansehen. Handeln und Stoppen geht nur am Mac. Trag einmal den geheimen Kanal ein, den Claude dir gegeben hat. Er bleibt nur auf diesem Gerät gespeichert.</p>` +
+      `<form class="ib-kanal" autocomplete="off"><input name="k" placeholder="Geheimer Kanal" spellcheck="false" autocapitalize="off"><button>Verbinden</button></form>`; return; }
+    if (!D || !D.t){ $(o.stand).textContent = ""; box.innerHTML = `<p class="ib-leer">Noch kein Stand. Sobald der Ausführer auf dem Mac läuft, erscheinen hier alle 5 Minuten Kontowert, Positionen und Orders.</p>` + (echt ? `<button class="ib-trennen" data-trennen>Kanal auf diesem Gerät löschen</button>` : ""); return; }
     const min = (Date.now() - D.t) / 60000, frisch = min < 12;
     const st = D.status === "Not-Aus" ? ["not", "Not-Aus ausgelöst"] : frisch ? ["an", "Ausführer läuft"] : ["", "Ausführer offline (Mac aus oder Fenster zu)"];
-    $("ib-stand").textContent = alter(D.t);
+    $(o.stand).textContent = alter(D.t);
     const diff = D.start && D.wert != null ? D.wert - D.start : null;
     let h = `<div class="ib-kopf"><span class="ib-wert">${D.wert != null ? eur(D.wert) : "–"}</span>` +
       (diff != null ? `<span class="ib-chg ${kl(diff)}">${vz(diff)} (${(diff / D.start * 100).toFixed(2).replace(".", ",")} %)</span>` : "") + `</div>` +
-      `<div class="ib-status ${st[0]}"><i></i>${st[1]} · ${D.regeln?.budget ? `Budget ${eur(D.regeln.budget, 0)} ` : ""}Testgeld, echte Orders auf Xetra</div>`;
+      `<div class="ib-status ${st[0]}"><i></i>${st[1]} · ${D.regeln?.budget ? `Budget ${eur(D.regeln.budget, 0)} ` : ""}${echt ? "ECHTGELD, nur zum Ansehen" : "Testgeld, echte Orders auf Xetra"}</div>`;
     h += `<div class="ib-unter">Positionen</div>`;
     h += (D.pos || []).length ? D.pos.map(p => `<div class="row">${ava(p.s)}<div class="mid"><b>${esc(p.s.replace(".DE", ""))}</b><small>${p.n} Stück · Kauf ${eur(p.ek)}</small></div>` +
       `<div class="right"><b>${eur(p.wert)}</b><small class="${kl(p.gv)}">${vz(p.gv)}</small></div></div>`).join("")
@@ -1079,15 +1094,19 @@ const IBKR = (() => {
     h += R.budget
       ? `<p class="ib-klein">Heute: <span class="${kl(D.heute)}">${vz(D.heute || 0)}</span> · Frei ${D.cash != null ? eur(D.cash) : "–"}` +
         ` · Einsatz je Trade ${anteil} vom Budget, nur ganze Stücke, höchstens ${R.max_positionen} Positionen, Stopp bei ${eur(R.tagesverlust_stopp, 0)} Tagesverlust` +
-        `. Nur Xetra, nur Long, kein Hebel. Ergebnisse nach geschätzten Gebühren.${D.konto_wert != null ? ` Übungskonto gesamt: ${eur(D.konto_wert, 0)}.` : ""}</p>`
+        `. Nur Xetra, nur Long, kein Hebel. Ergebnisse nach geschätzten Gebühren.${!echt && D.konto_wert != null ? ` Übungskonto gesamt: ${eur(D.konto_wert, 0)}.` : ""}</p>` +
+        (echt && R.anteil != null && R.budget * R.anteil / 100 < 125 ? `<p class="ib-hinweis">Einsatz je Trade nur ${eur(R.budget * R.anteil / 100)}. Unter ca. 125 € überspringt der Ausführer Käufe, weil die Gebühren mehr als 2 % wären.</p>` : "")
       : `<p class="ib-klein">Heute: <span class="${kl(D.heute)}">${vz(D.heute || 0)}</span> · Bargeld ${D.cash != null ? eur(D.cash) : "–"}` +
         (R.betrag_je_trade ? ` · ${eur(R.betrag_je_trade, 0)} je Trade, höchstens ${R.max_positionen} Positionen, Stopp bei ${eur(R.tagesverlust_stopp, 0)} Tagesverlust` : "") +
         `. Nur Xetra, nur Long, kein Hebel.</p>`;
+    if (echt) h += `<button class="ib-trennen" data-trennen>Kanal auf diesem Gerät löschen</button>`;
     box.innerHTML = h;
   }
   async function laden(){
+    const url = o.url();
+    if (!url){ zeigen(); return; }
     try {
-      const r = await fetch(URL_IB, {cache: "no-store"});
+      const r = await fetch(url, {cache: "no-store"});
       if (r.ok){
         const zeilen = (await r.text()).trim().split("\n").filter(Boolean);
         for (let i = zeilen.length - 1; i >= 0; i--){
@@ -1101,17 +1120,35 @@ const IBKR = (() => {
     } catch(e) {}
     zeigen();
   }
+  if (o.setzen) $(o.box)?.addEventListener("submit", e => {
+    e.preventDefault();
+    const k = String(new FormData(e.target).get("k") || "").trim();
+    if (!o.setzen(k)){ alert("Das sieht nicht nach dem Kanal aus (24 bis 64 Zeichen, nur Buchstaben, Ziffern, - und _)."); return; }
+    D = null; laden();
+  });
+  if (o.setzen) $(o.box)?.addEventListener("click", e => {
+    if (!e.target.closest("[data-trennen]") || !confirm("Kanal auf diesem Gerät löschen? Den Stand siehst du erst wieder, wenn du ihn neu einträgst.")) return;
+    o.setzen(null); D = null; try { localStorage.removeItem(KEY); } catch(x) {} zeigen();
+  });
   laden(); setInterval(laden, 60000);
   return {laden};
+}
+const IBKR = ibBereich({box: "ibkr", stand: "ib-stand", key: "trading-demo-ibkr", url: () => `https://ntfy.sh/${KANAL}-ibkr/json?poll=1&since=12h`});
+const IBKR_ECHT = (() => {
+  const K = "trading-demo-echt-kanal", ok = k => /^[A-Za-z0-9_-]{24,64}$/.test(k || "");
+  const lesen = () => { try { const k = localStorage.getItem(K); return ok(k) ? k : null; } catch(e) { return null; } };
+  return ibBereich({box: "ibkrecht", stand: "ibe-stand", key: "trading-demo-ibkr-echt", echt: true,
+    url: () => { const k = lesen(); return k ? `https://ntfy.sh/${k}/json?poll=1&since=12h` : null; },
+    setzen: k => { try { if (k === null){ localStorage.removeItem(K); return true; } if (!ok(k)) return false; localStorage.setItem(K, k); return true; } catch(e) { return false; } }});
 })();
 
 // ---------- Ansicht anpassen: Bereiche frei anordnen, je Spaltenzahl gespeichert ----------
 const Ansicht = (() => {
   const KEY = "trading-demo-ansicht";
   const STANDARD = {
-    1: [["depot","kennzahlen","risiko","zeit","positionen","ibkr","maerkte","news","aktivitaet","regeln"]],
-    2: [["depot","kennzahlen","risiko","zeit","news","aktivitaet","regeln"],["positionen","ibkr","maerkte"]],
-    3: [["depot","kennzahlen","risiko","zeit"],["positionen","ibkr","maerkte"],["news","aktivitaet","regeln"]]
+    1: [["depot","kennzahlen","risiko","zeit","positionen","ibkr","ibkrecht","maerkte","news","aktivitaet","regeln"]],
+    2: [["depot","kennzahlen","risiko","zeit","news","aktivitaet","regeln"],["positionen","ibkr","ibkrecht","maerkte"]],
+    3: [["depot","kennzahlen","risiko","zeit"],["positionen","ibkr","ibkrecht","maerkte"],["news","aktivitaet","regeln"]]
   };
   const box = $("spalten"), ablage = $("ablage");
   const P = {}; box.querySelectorAll(".panel").forEach(el => P[el.dataset.p] = el);
