@@ -351,6 +351,8 @@ html.maus .ib-links a:hover{opacity:.85}
 .chips.depots{margin:0 0 14px}
 .chips.depots button{padding:6px 14px;font-size:14px}
 .chips.depots button.wartet{opacity:.55}
+.chips.depots button.echt{border:1px solid var(--up)}
+.panel[data-p=depot].echt > :not(#depots):not(#depot-echt-wrap){display:none!important}
 .chips.depots button.plus{background:none;border:1px dashed var(--mute);color:var(--mute)}
 .depot-neu{display:flex;flex-direction:column;gap:10px;background:var(--s1);border-radius:14px;padding:14px;margin:0 0 16px}
 .depot-neu label{display:flex;align-items:center;gap:8px;font-weight:600}
@@ -378,11 +380,12 @@ html.maus .ib-links a:hover{opacity:.85}
   <div class="chips depots" id="depots"></div>
   <form class="depot-neu" id="depot-neu" hidden autocomplete="off">
     <label>Name <input name="name" maxlength="30" placeholder="z. B. Klein-Depot"></label>
-    <label>Startkapital <input name="start" type="number" min="10" max="100000" step="1" value="50" required> €</label>
-    <div class="chips dn-vorlagen"><button type="button" data-b="50">50 €</button><button type="button" data-b="100">100 €</button><button type="button" data-b="500">500 €</button><button type="button" data-b="1000">1.000 €</button></div>
+    <label>Startkapital <input name="start" type="number" min="5" max="100000" step="1" value="50" required> €</label>
+    <div class="chips dn-vorlagen"><button type="button" data-b="5">5 €</button><button type="button" data-b="50">50 €</button><button type="button" data-b="100">100 €</button><button type="button" data-b="500">500 €</button><button type="button" data-b="1000">1.000 €</button></div>
     <small>Neues Spielgeld-Depot mit eigener Risikostufe und eigenen Limits. Die beobachteten Werte (★ Meine) teilen sich alle Depots. Der Bot legt es bei seinem nächsten Lauf an. Jedes Depot fragt die KI extra, das braucht entsprechend mehr API-Guthaben. Höchstens 4 Depots.</small>
     <div class="dn-k"><button type="submit" class="zeit-ok">Anlegen</button><button type="button" id="dn-zu">Abbrechen</button></div>
   </form>
+  <div class="depot-echt" id="depot-echt-wrap" hidden><div class="lbl">IBKR-Echtgeld · nur zum Ansehen <small id="de-stand"></small></div><div id="depot-echt"><p class="ib-leer">Wird geladen …</p></div></div>
   <div class="lbl"><span id="depot-name">Demo-Depot</span> · Spielgeld<button type="button" class="depot-weg" id="depot-weg" hidden>Depot löschen</button></div>
   <div class="big" id="wert">–</div>
   <div class="chg" id="chg"></div>
@@ -674,7 +677,7 @@ function render(){
   const G = R.grenzen || {};
   renderRisiko();
   renderLimit();
-  $("regeln").innerHTML = `<p>Startkapital ${eur(ST.start ?? R.startkapital)} Spielgeld. Risikostufe <b>${esc(G.name || "Ausgewogen")}</b>: ${G.anteil != null ? `${zahl(G.anteil)} % vom Depotwert pro Trade (gerade ${eur(R.einsatz)}, mindestens ${eur(R.min_einsatz ?? 5)})` : `${eur(R.einsatz)} Einsatz pro Trade`}, höchstens ${R.max_positionen} Positionen gleichzeitig. So passt sich der Bot an jede Depotgröße an, auch an 50 €.</p>
+  $("regeln").innerHTML = `<p>Startkapital ${eur(ST.start ?? R.startkapital)} Spielgeld. Risikostufe <b>${esc(G.name || "Ausgewogen")}</b>: ${G.anteil != null ? `${zahl(G.anteil)} % vom Depotwert pro Trade (gerade ${eur(R.einsatz)}, mindestens ${eur(R.min_einsatz ?? 5)})` : `${eur(R.einsatz)} Einsatz pro Trade`}, höchstens ${R.max_positionen} Positionen gleichzeitig. So passt sich der Bot an jede Depotgröße an, auch an 5 €.</p>
   <p><b>Gebühren:</b> ${R.gebuehr_krypto_pct != null ? `Krypto ${zahl(R.gebuehr_krypto_pct)} % vom Einsatz je Order, Aktien und ETFs ${eur(R.gebuehr_aktie)} je Order wie bei Neobrokern. Aktien und ETFs handelt der Bot erst ab ${eur(R.aktie_ab_einsatz, 0)} Einsatz, sonst frisst die feste Gebühr den Gewinn.` : `${eur(R.gebuehr)} je Order.`}</p>
   <p><b>Die KI entscheidet:</b> Der Bot liest Welt-, Wirtschafts- und Kryptonews (BBC, Tagesschau, CNBC, CoinDesk) und Meldungen zu jedem Wert (Yahoo Finance). Eine KI (Claude) sieht dazu Kurse, Bargeld und offene Positionen und entscheidet selbst, ob sie kauft (Long) oder auf fallende Kurse setzt (Short), mit welchem Hebel, wo Stop-Loss und Take-Profit liegen, wie lange sie höchstens hält und wann sie wieder verkauft. Nichts zu tun ist erlaubt.</p>
   <p><b>Leitplanken der Stufe:</b> Hebel ${G.hebel_min ?? 1} bis ${G.hebel_max ?? "–"}x, Stop-Loss bis ${zahl(G.sl_max ?? 0)} %, Take-Profit bis ${zahl(G.tp_max ?? 0)} %, Haltedauer ${G.halte_min ?? "–"} Minuten bis ${Math.round((G.halte_max ?? 0) / 60)} Stunden. Stop-Loss, Take-Profit und Liquidation prüft der Bot selbst Minute für Minute. Aktien und ETFs nur zu Börsenzeiten, vor Börsenschluss wird geschlossen. Ohne KI eröffnet der Bot nichts Neues.</p>`;
@@ -966,7 +969,10 @@ document.addEventListener("visibilitychange", () => {if (!document.hidden){kurse
 
 // ---------- Mehrere Depots: Auswahl, neu anlegen, löschen (Wünsche gehen wie alles andere über ntfy an den Bot) ----------
 const Depots = (() => {
-  const WKEY = "trading-demo-depots-wartend", MAX = 4;
+  const WKEY = "trading-demo-depots-wartend", MAX = 4, EKEY = "trading-demo-depot-echt";
+  // Reiter "Echtgeld" (12.12.2026): zeigt im Depot-Bereich den IBKR-Echtgeld-Stand, nur zum Ansehen
+  let ECHT = (() => {try {return localStorage.getItem(EKEY) === "1";} catch(e) {return false;}})();
+  const echtSetzen = an => { ECHT = an; try {localStorage.setItem(EKEY, an ? "1" : "0");} catch(e) {} };
   let LISTE = [{id: "haupt", name: "Hauptdepot", start: 1000}];
   let WART = (() => {try {const w = JSON.parse(localStorage.getItem(WKEY)); return Array.isArray(w) ? w : [];} catch(e) {return [];}})();
   const merken = () => {try {localStorage.setItem(WKEY, JSON.stringify(WART));} catch(e) {}};
@@ -980,8 +986,11 @@ const Depots = (() => {
     const l = alle();
     if (!l.some(d => d.id === DEPOT)) wechseln("haupt", true);
     const akt = l.find(d => d.id === DEPOT) || l[0];
-    $("depots").innerHTML = l.map(d => `<button type="button" data-d="${esc(d.id)}" class="${d.id === DEPOT ? "on" : ""} ${d.wartet ? "wartet" : ""}" title="${d.wartet ? "Wird beim nächsten Bot-Lauf angelegt" : "Startkapital " + esc(eur(d.start, 0))}">${esc(d.name)}</button>`).join("")
+    $("depots").innerHTML = l.map(d => `<button type="button" data-d="${esc(d.id)}" class="${d.id === DEPOT && !ECHT ? "on" : ""} ${d.wartet ? "wartet" : ""}" title="${d.wartet ? "Wird beim nächsten Bot-Lauf angelegt" : "Startkapital " + esc(eur(d.start, 0))}">${esc(d.name)}</button>`).join("")
+      + `<button type="button" class="echt ${ECHT ? "on" : ""}" data-d="echt" title="Dein echtes IBKR-Konto, nur zum Ansehen">Echtgeld</button>`
       + (l.length < MAX ? `<button type="button" class="plus" data-d="+">+ Neues Depot</button>` : "");
+    const sec = $("depots").closest(".panel"); if (sec) sec.classList.toggle("echt", ECHT);
+    $("depot-echt-wrap").hidden = !ECHT;
     $("depot-name").textContent = (akt?.name || "Demo-Depot") + (akt?.wartet ? " (wird angelegt)" : "");
     $("depot-weg").hidden = DEPOT === "haupt";
   }
@@ -1010,14 +1019,16 @@ const Depots = (() => {
   }
   $("depots").onclick = e => {
     const b = e.target.closest("button[data-d]"); if (!b) return;
-    if (b.dataset.d === "+"){ $("depot-neu").hidden = !$("depot-neu").hidden; return; }
-    $("depot-neu").hidden = true; wechseln(b.dataset.d);
+    if (b.dataset.d === "+"){ if (ECHT){ echtSetzen(false); zeigen(); } $("depot-neu").hidden = !$("depot-neu").hidden; return; }
+    $("depot-neu").hidden = true;
+    if (b.dataset.d === "echt"){ echtSetzen(true); zeigen(); IBKR_ECHT?.laden(); return; }
+    echtSetzen(false); wechseln(b.dataset.d); zeigen();
   };
   $("depot-neu").querySelector(".dn-vorlagen").onclick = e => { const b = e.target.closest("button[data-b]"); if (b) $("depot-neu").elements.start.value = b.dataset.b; };
   $("dn-zu").onclick = () => { $("depot-neu").hidden = true; };
   $("depot-neu").onsubmit = async e => {
     e.preventDefault();
-    const f = e.target, start = Math.round(Math.max(10, Math.min(100000, +f.elements.start.value || 0)) * 100) / 100;
+    const f = e.target, start = Math.round(Math.max(5, Math.min(100000, +f.elements.start.value || 0)) * 100) / 100;
     const name = (f.elements.name.value.trim().replace(/[^\p{L}\p{N} .,&()+€'\/-]/gu, "") || `Depot ${start.toLocaleString("de-DE")} €`).slice(0, 30);
     const id = "d" + Array.from(crypto.getRandomValues(new Uint8Array(6)), x => "abcdefghijklmnopqrstuvwxyz0123456789"[x % 36]).join("");
     if (alle().length >= MAX){ FX.toast(`Höchstens ${MAX} Depots`); return; }
@@ -1061,7 +1072,7 @@ function ibBereich(o){
       orders: L(j.orders, 12).map(o => ({s: T(o?.s, 15), art: T(o?.art, 10), typ: T(o?.typ, 8), n: Z(o?.n) ?? 0, preis: Z(o?.preis)})),
       abschluesse: L(j.abschluesse, 8).map(a => ({tag: T(a?.tag, 10), s: T(a?.s, 15), ergebnis: Z(a?.ergebnis) ?? 0, verkauft: Z(a?.verkauft), preis: Z(a?.preis)})),
       regeln: {betrag_je_trade: Z(j.regeln?.betrag_je_trade), max_positionen: Z(j.regeln?.max_positionen), tagesverlust_stopp: Z(j.regeln?.tagesverlust_stopp),
-               budget: Z(j.regeln?.budget), anteil: Z(j.regeln?.anteil)}};
+               budget: Z(j.regeln?.budget), anteil: Z(j.regeln?.anteil), max_gebuehr_pct: Z(j.regeln?.max_gebuehr_pct), einzelstueck_max_pct: Z(j.regeln?.einzelstueck_max_pct)}};
   }
   let D = null; try { D = sauber(JSON.parse(localStorage.getItem(KEY))); } catch(e) {}
   const vz = n => (n > 0 ? "+" : "") + eur(n);
@@ -1094,11 +1105,17 @@ function ibBereich(o){
     h += R.budget
       ? `<p class="ib-klein">Heute: <span class="${kl(D.heute)}">${vz(D.heute || 0)}</span> · Frei ${D.cash != null ? eur(D.cash) : "–"}` +
         ` · Einsatz je Trade ${anteil} vom Budget, nur ganze Stücke, höchstens ${R.max_positionen} Positionen, Stopp bei ${eur(R.tagesverlust_stopp, 0)} Tagesverlust` +
-        `. Nur Xetra, nur Long, kein Hebel. Ergebnisse nach geschätzten Gebühren.${!echt && D.konto_wert != null ? ` Übungskonto gesamt: ${eur(D.konto_wert, 0)}.` : ""}</p>` +
-        (echt && R.anteil != null && R.budget * R.anteil / 100 < 125 ? `<p class="ib-hinweis">Einsatz je Trade nur ${eur(R.budget * R.anteil / 100)}. Unter ca. 125 € überspringt der Ausführer Käufe, weil die Gebühren mehr als 2 % wären.</p>` : "")
+        `. Xetra in Euro und US-Aktien nur aus Dollar-Guthaben, nur Long, kein Hebel. Ergebnisse nach geschätzten Gebühren.${!echt && D.konto_wert != null ? ` Übungskonto gesamt: ${eur(D.konto_wert, 0)}.` : ""}</p>` +
+        (echt && R.anteil != null ? (() => {
+          const einsatz = R.budget * R.anteil / 100, g = R.max_gebuehr_pct ?? 2, ep = R.einzelstueck_max_pct ?? 30;
+          const gebPct = 2 * 1.25 / einsatz * 100;
+          return (g > 0 && gebPct > g ? `<p class="ib-hinweis">Einsatz je Trade ${eur(einsatz)}: Kauf und Verkauf kosten zusammen ca. 2,50 €, das sind ${zahl(Math.round(gebPct))} %. Die Gebührengrenze von ${zahl(g)} % überspringt diese Käufe.</p>` : "") +
+            `<p class="ib-klein">IBKR kauft über die Schnittstelle nur ganze Stücke. Ein Stück darf höchstens ${eur(Math.max(einsatz, R.budget * ep / 100))} kosten, sonst wird der Kauf übersprungen.` +
+            (g > 0 ? "" : ` Gebührengrenze aus: Bei kleinen Beträgen gehen ca. 2,50 € je Kauf und Verkauf ab.`) + `</p>`;
+        })() : "")
       : `<p class="ib-klein">Heute: <span class="${kl(D.heute)}">${vz(D.heute || 0)}</span> · Bargeld ${D.cash != null ? eur(D.cash) : "–"}` +
         (R.betrag_je_trade ? ` · ${eur(R.betrag_je_trade, 0)} je Trade, höchstens ${R.max_positionen} Positionen, Stopp bei ${eur(R.tagesverlust_stopp, 0)} Tagesverlust` : "") +
-        `. Nur Xetra, nur Long, kein Hebel.</p>`;
+        `. Xetra in Euro und US-Aktien nur aus Dollar-Guthaben, nur Long, kein Hebel.</p>`;
     if (echt) h += `<button class="ib-trennen" data-trennen>Kanal auf diesem Gerät löschen</button>`;
     box.innerHTML = h;
   }
@@ -1137,9 +1154,13 @@ const IBKR = ibBereich({box: "ibkr", stand: "ib-stand", key: "trading-demo-ibkr"
 const IBKR_ECHT = (() => {
   const K = "trading-demo-echt-kanal", ok = k => /^[A-Za-z0-9_-]{24,64}$/.test(k || "");
   const lesen = () => { try { const k = localStorage.getItem(K); return ok(k) ? k : null; } catch(e) { return null; } };
-  return ibBereich({box: "ibkrecht", stand: "ibe-stand", key: "trading-demo-ibkr-echt", echt: true,
+  const gemeinsam = {key: "trading-demo-ibkr-echt", echt: true,
     url: () => { const k = lesen(); return k ? `https://ntfy.sh/${k}/json?poll=1&since=12h` : null; },
-    setzen: k => { try { if (k === null){ localStorage.removeItem(K); return true; } if (!ok(k)) return false; localStorage.setItem(K, k); return true; } catch(e) { return false; } }});
+    setzen: k => { let r; try { if (k === null){ localStorage.removeItem(K); r = true; } else if (!ok(k)) r = false; else { localStorage.setItem(K, k); r = true; } } catch(e) { r = false; }
+      if (r) setTimeout(() => teile.forEach(t => t.laden()), 0); return r; }};
+  // Bereich "IBKR-Echtgeld" und Reiter "Echtgeld" oben bei den Depots zeigen denselben Stand
+  const teile = [ibBereich({...gemeinsam, box: "ibkrecht", stand: "ibe-stand"}), ibBereich({...gemeinsam, box: "depot-echt", stand: "de-stand"})];
+  return {laden: () => teile.forEach(t => t.laden())};
 })();
 
 // ---------- Ansicht anpassen: Bereiche frei anordnen, je Spaltenzahl gespeichert ----------
