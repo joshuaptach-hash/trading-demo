@@ -33,7 +33,7 @@ def laden():
         if i == "haupt" or not re.fullmatch(r"d[a-z0-9]{6}", i) or any(x["id"] == i for x in liste):
             continue
         try:
-            start = round(max(10.0, min(100000.0, float(d.get("start")))), 2)
+            start = round(max(5.0, min(100000.0, float(d.get("start")))), 2)
         except (TypeError, ValueError):
             continue
         name = re.sub(r"[^\w .,&()+€'/-]", "", str(d.get("name", "")))[:30].strip() or f"Depot {start:.0f} €"

@@ -100,7 +100,7 @@ def main():
             i = str(e.get("id", ""))
             if re.fullmatch(r"d[a-z0-9]{6}", i) and not any(d["id"] == i for d in dep) and len(dep) < depotmodul.MAX:
                 try:
-                    start = round(max(10.0, min(100000.0, float(e.get("start")))), 2)
+                    start = round(max(5.0, min(100000.0, float(e.get("start")))), 2)
                 except (TypeError, ValueError):
                     continue
                 name = re.sub(r"[^\w .,&()+€'/-]", "", str(e.get("name", "")))[:30].strip() or f"Depot {start:.0f} €"
