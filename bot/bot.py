@@ -44,7 +44,8 @@ KLASSEN = {
 MEINE = set()  # Symbole aus meine_werte.json
 REGELN = {"startkapital": 1000.0, "einsatz": 150.0, "max_positionen": 4, "gebuehr": 1.0,
           # Einsatz je Trade = Anteil der Stufe am aktuellen Depotwert, so klappt es auch mit 50 € Startkapital
-          "min_einsatz": 5.0, "gebuehr_krypto_pct": 0.25, "gebuehr_min": 0.01, "gebuehr_aktie": 1.0, "aktie_ab_einsatz": 50.0,
+          # Seit 12.12.2026 ab 5 € Depot: Krypto ab 1 € Einsatz, Aktien/ETFs ab 5 € (die feste Gebühr von 1 € frisst dann viel)
+          "min_einsatz": 1.0, "gebuehr_krypto_pct": 0.25, "gebuehr_min": 0.01, "gebuehr_aktie": 1.0, "aktie_ab_einsatz": 5.0,
           "schluss_vor_boersenende_min": 10, "entscheidet": "KI", "stufe": newsmodul.STANDARD_STUFE,
           "grenzen": newsmodul.STUFEN[newsmodul.STANDARD_STUFE], "stufen": newsmodul.STUFEN}
 
@@ -566,7 +567,7 @@ def main():
     st = json.loads(pfad.read_text()) if pfad.exists() and pfad.stat().st_size > 2 else None
     if len(sys.argv) > 4:  # Startkapital des Depots (nur für ein neues Depot wichtig)
         try:
-            REGELN["startkapital"] = round(max(10.0, min(100000.0, float(sys.argv[4]))), 2)
+            REGELN["startkapital"] = round(max(5.0, min(100000.0, float(sys.argv[4]))), 2)
         except ValueError:
             pass
     if not st:
