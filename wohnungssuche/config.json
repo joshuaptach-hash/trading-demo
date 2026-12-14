@@ -18,24 +18,25 @@
     }
   },
   "suche": {
-    "mittelpunkt": "innenstadt",
-    "radius_km": 3,
-    "max_warmmiete": 750,
-    "min_qm": 35,
+    "mittelpunkt": "jetzt",
+    "radius_km": 2,
+    "max_warmmiete": 560,
+    "min_qm": 28,
     "min_zimmer": 1,
     "max_seiten": 3
   },
   "grenzen": {
+    "toleranz_ggue_jetzt_min": 5,
     "max_fuss_innenstadt_min": 25,
     "max_rad_ohm_min": 15,
     "max_rad_schaeffler_min": 20
   },
   "gewichte": {
-    "innenstadt": 35,
-    "ohm": 20,
-    "schaeffler": 20,
-    "preis": 15,
-    "flaeche": 10
+    "preis": 40,
+    "innenstadt": 25,
+    "ohm": 15,
+    "schaeffler": 15,
+    "flaeche": 5
   },
   "aktuelle_wohnung_qm": 35,
   "ausschluss_woerter": [
@@ -47,5 +48,6 @@
     "befristet",
     "wbs",
     "senioren"
-  ]
+  ],
+  "aktuelle_miete": null
 }

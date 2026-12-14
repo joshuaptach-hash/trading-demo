@@ -219,7 +219,8 @@ def bewerten(a, w, cfg):
         "innenstadt": linear(w["fuss_innenstadt"], 5, g["max_fuss_innenstadt_min"]),
         "ohm": linear(w["rad_ohm"], 3, g["max_rad_ohm_min"]),
         "schaeffler": linear(w["rad_schaeffler"], 5, g["max_rad_schaeffler_min"]),
-        "preis": linear(a.get("preis"), s["max_warmmiete"] * 0.6, s["max_warmmiete"]),
+        "preis": linear(a.get("preis"), (cfg.get("aktuelle_miete") or s["max_warmmiete"]) * 2 / 3,
+                        s["max_warmmiete"]),
         "flaeche": linear(a.get("qm"), cfg["aktuelle_wohnung_qm"] + 20, s["min_qm"]),
     }
     summe = sum(gew.values()) or 1
@@ -249,9 +250,11 @@ def ausschlussgrund(a, w, cfg):
 
 # ---------- Ausgabe ----------
 
-def zeile_text(a, basis):
+def zeile_text(a, basis, miete_jetzt=None):
     w = a["wege"]
     preis = f"{a['preis']:.0f} € warm" if a.get("preis") else "Preis ?"
+    if a.get("preis") and miete_jetzt:
+        preis += f" (spart ~{miete_jetzt - a['preis']:.0f} €/Monat)"
     qm = f"{a['qm']:.0f} m²" if a.get("qm") else "? m²"
     zi = f"{a['zimmer']:g} Zi." if a.get("zimmer") else ""
     diff = a["punkte"] - basis
@@ -323,15 +326,24 @@ def main():
     if os.environ.get("WOHNUNGSSUCHE_ORTE"):
         lokal = json.loads(os.environ["WOHNUNGSSUCHE_ORTE"])
     cfg["orte"].update(lokal.get("orte", {}))
+    if lokal.get("aktuelle_miete"):
+        cfg["aktuelle_miete"] = lokal["aktuelle_miete"]
     cache = lade_json(ORTE_CACHE, {})
     gesehen = set(lade_json(GESEHEN, []))
 
     orte = orte_verorten(cfg, cache)
     basis_wege = wege(orte["jetzt"], orte)
-    basis = bewerten({"preis": None, "qm": cfg["aktuelle_wohnung_qm"]}, basis_wege, cfg)
-    # Preis der aktuellen Wohnung ist unbekannt: Basis nur aus Lage und Fläche,
-    # dafür die Preis-Punkte mit der Hälfte ansetzen.
-    basis += cfg["gewichte"]["preis"] * 50 / (sum(cfg["gewichte"].values()) or 1)
+    basis = bewerten({"preis": cfg.get("aktuelle_miete"), "qm": cfg["aktuelle_wohnung_qm"]},
+                     basis_wege, cfg)
+    # Lage wie jetzt: Grenzen = heutige Wege + Toleranz (falls gesetzt)
+    tol = cfg["grenzen"].get("toleranz_ggue_jetzt_min")
+    if tol is not None:
+        g = cfg["grenzen"]
+        g["max_fuss_innenstadt_min"] = basis_wege["fuss_innenstadt"] + tol
+        g["max_rad_ohm_min"] = basis_wege["rad_ohm"] + tol
+        g["max_rad_schaeffler_min"] = basis_wege["rad_schaeffler"] + tol
+        print(f"Grenzen wie jetzt +{tol} min: Fuß Innenstadt {g['max_fuss_innenstadt_min']:.0f}, "
+              f"Rad Ohm {g['max_rad_ohm_min']:.0f}, Rad Arbeit {g['max_rad_schaeffler_min']:.0f} min")
 
     angebote = angebote_holen(cfg, orte[cfg["suche"]["mittelpunkt"]], args.demo)
     print(f"{len(angebote)} Angebote geladen, Vergleichswert aktuelle Wohnung: {basis:.0f} Punkte")
@@ -356,8 +368,9 @@ def main():
 
     treffer.sort(key=lambda a: a["punkte"], reverse=True)
     for a in treffer:
-        print("\n" + zeile_text(a, basis))
-        telegram("Neue Wohnung\n" + zeile_text(a, basis))
+        text = zeile_text(a, basis, cfg.get("aktuelle_miete"))
+        print("\n" + text)
+        telegram("Neue Wohnung\n" + text)
     if verworfen:
         print("\nAussortiert: " + ", ".join(f"{k}: {v}" for k, v in verworfen.items()))
     print(f"\n{len(treffer)} neue Treffer.")
