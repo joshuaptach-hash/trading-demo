@@ -20,7 +20,7 @@
   "suche": {
     "mittelpunkt": "jetzt",
     "radius_km": 2,
-    "max_warmmiete": 620,
+    "max_warmmiete": 600,
     "min_qm": 28,
     "min_zimmer": 1,
     "max_seiten": 3
@@ -50,5 +50,5 @@
     "senioren"
   ],
   "aktuelle_miete": null,
-  "strom_monat": 45
+  "strom_monat": 31
 }
