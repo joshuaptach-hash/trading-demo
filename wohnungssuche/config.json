@@ -50,5 +50,6 @@
     "senioren"
   ],
   "aktuelle_miete": null,
-  "strom_monat": 31
+  "strom_monat": 31,
+  "bonus_balkon": 8
 }

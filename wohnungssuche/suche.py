@@ -130,7 +130,7 @@ def orte_verorten(cfg, cache):
 
 # ---------- ImmoScout ----------
 
-def is24_url(cfg, zentrum, seite):
+def is24_url(cfg, zentrum, seite, extra=None):
     s = cfg["suche"]
     params = {
         "searchType": "radius",
@@ -144,6 +144,7 @@ def is24_url(cfg, zentrum, seite):
         "sorting": "-firstactivation",  # neueste zuerst
         "pagesize": 50,
         "pagenumber": seite,
+        **(extra or {}),
     }
     return IS24_API + "?" + urllib.parse.urlencode(params)
 
@@ -172,24 +173,47 @@ def angebot_aus_item(item):
     }
 
 
+def seiten_holen(cfg, zentrum, extra=None):
+    seiten = []
+    for nr in range(1, cfg["suche"].get("max_seiten", 3) + 1):
+        daten = http(is24_url(cfg, zentrum, nr, extra),
+                     daten={"supportedResultListType": [], "userData": {}},
+                     headers=IS24_HEADERS)
+        seiten.append(daten)
+        if nr * 50 >= daten.get("totalResults", 0):
+            break
+        time.sleep(2)
+    return seiten
+
+
+def ids_aus(seiten):
+    return {str((e.get("item") or {}).get("id")) for d in seiten
+            for e in d.get("resultListItems") or [] if e.get("type") == "EXPOSE_RESULT"}
+
+
 def angebote_holen(cfg, zentrum, demo=None):
+    """Alle Angebote holen; zweite Abfrage mit Balkon-Filter markiert Balkon-Wohnungen."""
     if demo:
-        seiten = [json.loads(Path(demo).read_text(encoding="utf-8"))]
+        daten = json.loads(Path(demo).read_text(encoding="utf-8"))
+        seiten, balkon = [daten], set(map(str, daten.get("balkon_ids", [])))
     else:
-        seiten = []
-        for nr in range(1, cfg["suche"].get("max_seiten", 3) + 1):
-            daten = http(is24_url(cfg, zentrum, nr),
-                         daten={"supportedResultListType": [], "userData": {}},
-                         headers=IS24_HEADERS)
-            seiten.append(daten)
-            if nr * 50 >= daten.get("totalResults", 0):
-                break
+        seiten = seiten_holen(cfg, zentrum)
+        balkon = set()
+        if cfg.get("bonus_balkon"):
             time.sleep(2)
+            try:
+                balkon = ids_aus(seiten_holen(cfg, zentrum, {"equipment": "balcony"}))
+            except Exception as e:  # Bonus ist optional, Suche läuft trotzdem
+                print(f"Balkon-Abfrage fehlgeschlagen: {e}", file=sys.stderr)
     angebote = []
     for daten in seiten:
         for e in daten.get("resultListItems") or []:
             if e.get("type") == "EXPOSE_RESULT":
-                angebote.append(angebot_aus_item(e.get("item") or {}))
+                a = angebot_aus_item(e.get("item") or {})
+                titel = a["titel"].lower()
+                a["balkon"] = a["id"] in balkon or any(
+                    w in titel for w in ("balkon", "loggia", "terrasse", "dachterrasse"))
+                angebote.append(a)
     return angebote
 
 
@@ -229,7 +253,10 @@ def bewerten(a, w, cfg):
         "flaeche": linear(a.get("qm"), cfg["aktuelle_wohnung_qm"] + 20, s["min_qm"]),
     }
     summe = sum(gew.values()) or 1
-    return round(sum(teil[k] * gew[k] for k in gew) / summe, 1)
+    punkte = sum(teil[k] * gew[k] for k in gew) / summe
+    if a.get("balkon"):
+        punkte += cfg.get("bonus_balkon", 0)
+    return round(min(100.0, punkte), 1)
 
 
 def ausschlussgrund(a, w, cfg):
@@ -262,6 +289,8 @@ def zeile_text(a, basis, miete_jetzt=None):
         preis += f" + Strom = ~{a['gesamt']:.0f} € (spart ~{miete_jetzt - a['gesamt']:.0f} €/Monat)"
     qm = f"{a['qm']:.0f} m²" if a.get("qm") else "? m²"
     zi = f"{a['zimmer']:g} Zi." if a.get("zimmer") else ""
+    if a.get("balkon"):
+        zi += ", Balkon"
     diff = a["punkte"] - basis
     lage = "ungefähre Lage (nur Stadtteil)" if a["lage_ungefaehr"] else "Lage aus Adresse"
     return (
@@ -291,8 +320,8 @@ def markdown_anhaengen(treffer, basis, basis_wege):
                 f"Fuß Innenstadt ~{basis_wege['fuss_innenstadt']:.0f} min, "
                 f"Rad Ohm ~{basis_wege['rad_ohm']:.0f} min, "
                 f"Rad Arbeit ~{basis_wege['rad_schaeffler']:.0f} min.\n\n"
-                "| Datum | Punkte | Warm | m² | Zi. | Adresse | Fuß Innenstadt | Rad Ohm | Rad Arbeit | Link | Status |\n"
-                "|---|---|---|---|---|---|---|---|---|---|---|\n"
+                "| Datum | Punkte | Warm | m² | Zi. | Adresse | Fuß Innenstadt | Rad Ohm | Rad Arbeit | Balkon | Link | Status |\n"
+                "|---|---|---|---|---|---|---|---|---|---|---|---|\n"
             )
         for a in treffer:
             w = a["wege"]
@@ -300,7 +329,7 @@ def markdown_anhaengen(treffer, basis, basis_wege):
                 f"| {heute} | {a['punkte']:.0f} | {fmt(a.get('preis'))} € | {fmt(a.get('qm'))} | "
                 f"{fmt(a.get('zimmer'))} | {a['adresse'].replace('|', '/')} | "
                 f"{w['fuss_innenstadt']:.0f} min | {w['rad_ohm']:.0f} min | "
-                f"{w['rad_schaeffler']:.0f} min | [Exposé]({a['url']}) | neu |\n"
+                f"{w['rad_schaeffler']:.0f} min | {'ja' if a.get('balkon') else '–'} | [Exposé]({a['url']}) | neu |\n"
             )
 
 
