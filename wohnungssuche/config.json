@@ -20,7 +20,7 @@
   "suche": {
     "mittelpunkt": "jetzt",
     "radius_km": 2,
-    "max_warmmiete": 560,
+    "max_warmmiete": 620,
     "min_qm": 28,
     "min_zimmer": 1,
     "max_seiten": 3
@@ -49,5 +49,6 @@
     "wbs",
     "senioren"
   ],
-  "aktuelle_miete": null
+  "aktuelle_miete": null,
+  "strom_monat": 45
 }

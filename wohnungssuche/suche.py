@@ -213,14 +213,19 @@ def wege(punkt, orte):
     }
 
 
+def gesamtkosten(a, cfg):
+    """Warmmiete + geschätzter Strom, vergleichbar mit der heutigen Gesamtsumme."""
+    return None if a.get("preis") is None else a["preis"] + cfg.get("strom_monat", 0)
+
+
 def bewerten(a, w, cfg):
     g, gew, s = cfg["grenzen"], cfg["gewichte"], cfg["suche"]
     teil = {
         "innenstadt": linear(w["fuss_innenstadt"], 5, g["max_fuss_innenstadt_min"]),
         "ohm": linear(w["rad_ohm"], 3, g["max_rad_ohm_min"]),
         "schaeffler": linear(w["rad_schaeffler"], 5, g["max_rad_schaeffler_min"]),
-        "preis": linear(a.get("preis"), (cfg.get("aktuelle_miete") or s["max_warmmiete"]) * 2 / 3,
-                        s["max_warmmiete"]),
+        "preis": linear(gesamtkosten(a, cfg), (cfg.get("aktuelle_miete") or s["max_warmmiete"]) * 2 / 3,
+                        s["max_warmmiete"] + cfg.get("strom_monat", 0)),
         "flaeche": linear(a.get("qm"), cfg["aktuelle_wohnung_qm"] + 20, s["min_qm"]),
     }
     summe = sum(gew.values()) or 1
@@ -254,7 +259,7 @@ def zeile_text(a, basis, miete_jetzt=None):
     w = a["wege"]
     preis = f"{a['preis']:.0f} € warm" if a.get("preis") else "Preis ?"
     if a.get("preis") and miete_jetzt:
-        preis += f" (spart ~{miete_jetzt - a['preis']:.0f} €/Monat)"
+        preis += f" + Strom = ~{a['gesamt']:.0f} € (spart ~{miete_jetzt - a['gesamt']:.0f} €/Monat)"
     qm = f"{a['qm']:.0f} m²" if a.get("qm") else "? m²"
     zi = f"{a['zimmer']:g} Zi." if a.get("zimmer") else ""
     diff = a["punkte"] - basis
@@ -333,7 +338,9 @@ def main():
 
     orte = orte_verorten(cfg, cache)
     basis_wege = wege(orte["jetzt"], orte)
-    basis = bewerten({"preis": cfg.get("aktuelle_miete"), "qm": cfg["aktuelle_wohnung_qm"]},
+    # aktuelle_miete enthält Strom schon; bewerten() rechnet ihn bei 'preis' dazu
+    jetzt_preis = cfg["aktuelle_miete"] - cfg.get("strom_monat", 0) if cfg.get("aktuelle_miete") else None
+    basis = bewerten({"preis": jetzt_preis, "qm": cfg["aktuelle_wohnung_qm"]},
                      basis_wege, cfg)
     # Lage wie jetzt: Grenzen = heutige Wege + Toleranz (falls gesetzt)
     tol = cfg["grenzen"].get("toleranz_ggue_jetzt_min")
@@ -364,6 +371,7 @@ def main():
             continue
         a["wege"] = w
         a["punkte"] = bewerten(a, w, cfg)
+        a["gesamt"] = gesamtkosten(a, cfg)
         treffer.append(a)
 
     treffer.sort(key=lambda a: a["punkte"], reverse=True)
