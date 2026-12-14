@@ -1,0 +1,46 @@
+name: Wohnungssuche Nürnberg
+
+on:
+  schedule:
+    - cron: "7,27,47 5-22 * * *"   # alle 20 min, 6–23 Uhr deutscher Zeit (UTC+1)
+  workflow_dispatch:
+
+concurrency:
+  group: wohnungssuche
+  cancel-in-progress: false
+
+jobs:
+  suche:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Gesehene Angebote laden
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            wohnungssuche/gesehen.json
+            wohnungssuche/orte_cache.json
+          key: wohnungssuche-${{ github.run_id }}
+          restore-keys: wohnungssuche-
+
+      - name: Suche ausführen
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          WOHNUNGSSUCHE_ORTE: ${{ secrets.WOHNUNGSSUCHE_ORTE }}
+        run: python wohnungssuche/suche.py
+
+      - name: Gesehene Angebote speichern
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            wohnungssuche/gesehen.json
+            wohnungssuche/orte_cache.json
+          key: wohnungssuche-${{ github.run_id }}

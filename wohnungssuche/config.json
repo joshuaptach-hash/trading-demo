@@ -1,0 +1,51 @@
+{
+  "orte": {
+    "innenstadt": {
+      "name": "Hauptmarkt (Innenstadt)",
+      "adresse": "Hauptmarkt, 90403 Nürnberg"
+    },
+    "ohm": {
+      "name": "TH Nürnberg Ohm, Keßlerplatz",
+      "adresse": "Keßlerplatz 12, 90489 Nürnberg"
+    },
+    "schaeffler": {
+      "name": "Arbeit",
+      "adresse": "EINTRAGEN in config.lokal.json oder Secret WOHNUNGSSUCHE_ORTE"
+    },
+    "jetzt": {
+      "name": "Aktuelle Wohnung",
+      "adresse": "EINTRAGEN in config.lokal.json oder Secret WOHNUNGSSUCHE_ORTE"
+    }
+  },
+  "suche": {
+    "mittelpunkt": "innenstadt",
+    "radius_km": 3,
+    "max_warmmiete": 750,
+    "min_qm": 35,
+    "min_zimmer": 1,
+    "max_seiten": 3
+  },
+  "grenzen": {
+    "max_fuss_innenstadt_min": 25,
+    "max_rad_ohm_min": 15,
+    "max_rad_schaeffler_min": 20
+  },
+  "gewichte": {
+    "innenstadt": 35,
+    "ohm": 20,
+    "schaeffler": 20,
+    "preis": 15,
+    "flaeche": 10
+  },
+  "aktuelle_wohnung_qm": 35,
+  "ausschluss_woerter": [
+    "tausch",
+    "wg-zimmer",
+    "wg zimmer",
+    "zwischenmiete",
+    "untermiete",
+    "befristet",
+    "wbs",
+    "senioren"
+  ]
+}
